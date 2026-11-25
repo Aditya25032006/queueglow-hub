@@ -1,4 +1,4 @@
-name: Windows release
+name: Desktop release
 
 on:
   push:
@@ -6,11 +6,20 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    runs-on: windows-latest
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            builder-args: --win nsis
+          - os: ubuntu-latest
+            platform: linux
+            builder-args: --linux AppImage
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -33,16 +42,59 @@ jobs:
           QUEUEGLOW_GOOGLE_CLIENT_ID: ${{ vars.QUEUEGLOW_GOOGLE_CLIENT_ID }}
 
       - name: Create installer and update metadata
-        run: npx electron-builder --config scripts/electron-builder.config.cjs --win nsis --x64 --publish never
+        run: npx electron-builder --config scripts/electron-builder.config.cjs ${{ matrix.builder-args }} --x64 --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish one complete release
-        shell: pwsh
+
+      - name: Collect release assets
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          $assets = Get-ChildItem release/installer -File | ForEach-Object { $_.FullName }
-          if (-not ($assets | Where-Object { $_ -like '*latest.yml' })) {
-            throw 'electron-builder did not produce latest.yml.'
-          }
-          gh release create "$env:GITHUB_REF_NAME" $assets --title "$env:GITHUB_REF_NAME" --generate-notes
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir release-assets
+          if [[ "$PLATFORM" == windows ]]; then
+            test -f release/installer/latest.yml
+            installers=(release/installer/*.exe)
+            test "${#installers[@]}" -eq 1
+            cp release/installer/latest.yml "${installers[@]}" release/installer/*.blockmap release-assets/
+          else
+            metadata=release/installer/latest-linux.yml
+            appimages=(release/installer/*.AppImage)
+            test "${#appimages[@]}" -eq 1
+            asset=$(sed -n 's/^path: //p' "$metadata")
+            [[ "$asset" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*\.AppImage$ ]]
+            cp "$metadata" release-assets/
+            cp "${appimages[0]}" "release-assets/$asset"
+          fi
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: release-assets/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Publish one complete release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f release-assets/latest.yml
+          test -f release-assets/latest-linux.yml
+          gh release create "$GITHUB_REF_NAME" release-assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
