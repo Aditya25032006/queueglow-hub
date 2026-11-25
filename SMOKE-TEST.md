@@ -32,3 +32,5 @@ The loopback updater also passed installation using a disposable 0.1.5 copy and 
 The connectivity adapter returned the connected headset name from a controlled BlueZ command fixture. The host had a powered Bluetooth adapter and no connected devices at the time of testing. PipeWire volume and GNOME brightness both accepted a write of their existing value and returned that value. The local build's Gmail client ID is empty, so Gmail sign-in still requires publisher OAuth setup.
 
 GNOME launcher integration passed. The desktop entry validated and GIO launched it while the existing service stayed active. In an isolated packaged test, a second AppImage invocation exited and expanded the existing island without creating a second renderer.
+
+A packaged run in a disposable profile started and stopped a one-minute Focus timer, added and removed an Agenda event, and accepted and removed a four-byte file through the Tray drop API. Wi-Fi and Bluetooth turned off and back on through the packaged IPC handlers against isolated NetworkManager and BlueZ command fixtures. Neither physical radio was switched during this test.

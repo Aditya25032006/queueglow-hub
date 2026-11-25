@@ -27,3 +27,5 @@ Connected BlueZ device names now reach the Bluetooth tile. Package SHA-256 is `6
 Registered Queueglow Hub in this device's application menu. The Linux AppImage reuses the running instance, and the updater migrates the local launcher path if it renames its target during installation. The current AppImage SHA-256 is `ffb85315025356f1650cba47e4ea501c6d96dfca81f56af88b2fd46ac49e8389`. Tests reported 22 passes, four skips and zero failures. The isolated second-launch smoke test passed.
 
 The local tag workflow now stages Linux and Windows assets in separate jobs and creates one GitHub release after both jobs succeed. Linux asset staging was verified against the real AppImage and its SHA-512 metadata. Windows staging used a file fixture. A real GitHub Actions run and release remain pending. No changes were pushed and no tag was created.
+
+Expanded the packaged smoke check to cover Focus, Agenda, Tray, and both radio state transitions against isolated command fixtures. Live radio toggles, interactive Gmail authorization, login after logout, and a GitHub-hosted release remain external verification steps. The Linux agent hook decision is still pending.
