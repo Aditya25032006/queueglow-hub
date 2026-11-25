@@ -68,4 +68,25 @@ async function launchEcho(show) {
   });
 }
 
-module.exports = { echoInstalled: () => Boolean(launcher()), launchEcho, requestEcho };
+function echoArtwork(value) {
+  if (typeof value !== 'string' || value.length > 4096) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      [
+        'yt3.googleusercontent.com',
+        'lh3.googleusercontent.com',
+        'i.ytimg.com',
+        'yt3.ggpht.com',
+      ].includes(url.hostname)
+    )
+      return url.href;
+  } catch {}
+  return null;
+}
+
+module.exports = { echoArtwork, echoInstalled: () => Boolean(launcher()), launchEcho, requestEcho };

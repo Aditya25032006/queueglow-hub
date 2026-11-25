@@ -1113,17 +1113,37 @@ function MusicPage({
   const percent = system?.duration ? Math.min(100, (position / system.duration) * 100) : progress;
   const control = (action, seconds) =>
     system ? call(() => window.hub.mediaControl(action, seconds)) : null;
+  const echoInstalled = state.system?.echoInstalled;
   return (
-    <section className="music-page">
-      <div className="album-placeholder">
-        {system?.artwork ? (
-          <img
-            className="music-art-image album-art"
-            src={system.artwork}
-            alt={`${title} cover art`}
-          />
-        ) : (
-          <Music2 size={96} />
+    <section className={`music-page${echoInstalled ? ' music-page-echo' : ''}`}>
+      <div className="music-cover-column">
+        <div className="album-placeholder">
+          {system?.artwork ? (
+            <img
+              className="music-art-image album-art"
+              src={system.artwork}
+              alt={`${title} cover art`}
+            />
+          ) : (
+            <Music2 size={96} />
+          )}
+        </div>
+        {echoInstalled && (
+          <div className="echo-actions">
+            <button className="soft-button" onClick={() => call(() => window.hub.launchEcho(true))}>
+              Open Echo Music
+            </button>
+            <button
+              className="soft-button"
+              onClick={() => call(() => window.hub.launchEcho(false))}
+            >
+              {state.system.echoVisible
+                ? 'Hide window'
+                : state.system.echoRunning
+                  ? 'Keep in tray'
+                  : 'Start in tray'}
+            </button>
+          </div>
         )}
       </div>
       <div className="music-info">
@@ -1138,23 +1158,6 @@ function MusicPage({
               ? 'Playing from your files'
               : 'Add audio files or play music in another app.'}
         </p>
-        {state.system?.echoInstalled && (
-          <div className="transport">
-            <button
-              className="soft-button"
-              onClick={() => call(() => window.hub.launchEcho(false))}
-            >
-              {state.system.echoVisible
-                ? 'Hide Echo Music'
-                : state.system.echoRunning
-                  ? 'Echo Music in background'
-                  : 'Start Echo Music in background'}
-            </button>
-            <button className="soft-button" onClick={() => call(() => window.hub.launchEcho(true))}>
-              Open Echo Music
-            </button>
-          </div>
-        )}
         {lyric && (
           <p className="music-lyric" aria-label="Current lyric">
             {lyric}

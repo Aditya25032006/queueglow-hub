@@ -1,6 +1,6 @@
 const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
-const { echoInstalled, requestEcho } = require('./echo-music.cjs');
+const { echoArtwork, echoInstalled, requestEcho } = require('./echo-music.cjs');
 const { getLinuxMedia, controlLinuxMedia } = require('./linux-media.cjs');
 
 const run = promisify(execFile);
@@ -64,7 +64,7 @@ async function linuxSystemState() {
   const powered = bluetooth.match(/Powered: (yes|no)/)?.[1];
   return {
     media: echo?.title
-      ? { ...echo, source: 'Echo Music', platform: 'linux' }
+      ? { ...echo, artwork: echoArtwork(echo.artwork), source: 'Echo Music', platform: 'linux' }
       : player?.media || null,
     volume:
       level == null
