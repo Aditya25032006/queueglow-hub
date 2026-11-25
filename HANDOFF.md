@@ -29,3 +29,5 @@ Registered Queueglow Hub in this device's application menu. The Linux AppImage r
 The local tag workflow now stages Linux and Windows assets in separate jobs and creates one GitHub release after both jobs succeed. Linux asset staging was verified against the real AppImage and its SHA-512 metadata. Windows staging used a file fixture. A real GitHub Actions run and release remain pending. No changes were pushed and no tag was created.
 
 Expanded the packaged smoke check to cover Focus, Agenda, Tray, and both radio state transitions against isolated command fixtures. Live radio toggles, interactive Gmail authorization, login after logout, and a GitHub-hosted release remain external verification steps. The Linux agent hook decision is still pending.
+
+Linux Connections now prevents registering the existing Windows-only hook. A packaged test verified the UI and both IPC routes without creating either provider configuration file. AppImage SHA-256 is `c7034104e6b4f82cb2470b6f4ec2740f17486a465fcfe69cb1d4695828ff1aa5`. Native Linux hooks remain gated on the scope decision.

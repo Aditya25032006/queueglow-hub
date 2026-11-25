@@ -34,3 +34,5 @@ The connectivity adapter returned the connected headset name from a controlled B
 GNOME launcher integration passed. The desktop entry validated and GIO launched it while the existing service stayed active. In an isolated packaged test, a second AppImage invocation exited and expanded the existing island without creating a second renderer.
 
 A packaged run in a disposable profile started and stopped a one-minute Focus timer, added and removed an Agenda event, and accepted and removed a four-byte file through the Tray drop API. Wi-Fi and Bluetooth turned off and back on through the packaged IPC handlers against isolated NetworkManager and BlueZ command fixtures. Neither physical radio was switched during this test.
+
+Linux Connections reports that the current agent hooks require Windows. A packaged smoke test checked that both hook registration IPC routes reject the operation and leave the isolated Codex and Claude configuration paths untouched. Removal of an existing Queueglow hook remains available.

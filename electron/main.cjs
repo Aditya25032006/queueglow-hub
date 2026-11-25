@@ -416,6 +416,12 @@ function hookScript() {
   return fs.existsSync(packaged) ? packaged : path.join(__dirname, 'agent_hook.ps1');
 }
 
+function changeAgentHook(provider, action) {
+  if (action === 'connect' && process.platform !== 'win32')
+    throw new Error('Coding-agent hooks currently require Windows');
+  return hooks.change(provider, action, hookScript());
+}
+
 function settingsActivity(state) {
   return {
     events: state.events.slice(0, 6).map(({ id, kind, provider, summary, occurred_at }) => ({
@@ -441,7 +447,9 @@ function currentSettings() {
   const connections = Object.fromEntries(
     ['codex', 'claude'].map((provider) => {
       try {
-        return [provider, hooks.registrationStatus(provider, hookScript())];
+        const status = hooks.registrationStatus(provider, hookScript());
+        if (process.platform === 'win32') return [provider, status];
+        return [provider, status === 'disconnected' ? 'unsupported' : 'remove-only'];
       } catch {
         return [provider, 'unavailable'];
       }
@@ -612,7 +620,7 @@ function registerSettings() {
     store.setAppVisible(id, value);
     emit();
   });
-  settings('hook', (provider, action) => hooks.change(provider, action, hookScript()));
+  settings('hook', changeAgentHook);
   settings('login', (openAtLogin) => {
     if (!canLaunchOnLogin()) throw new Error('Startup is unavailable');
     if (typeof openAtLogin !== 'boolean') throw new Error('Invalid startup preference');
@@ -874,7 +882,7 @@ function register() {
     if (process.platform === 'linux') return openLinuxSettings(target);
     return shell.openExternal(urls[target]);
   });
-  ipcMain.handle('hooks', (_e, action, provider) => hooks.change(provider, action, hookScript()));
+  ipcMain.handle('hooks', (_e, action, provider) => changeAgentHook(provider, action));
   ipcMain.handle('decide', (_e, id, behavior) => {
     if (!['allow', 'deny'].includes(behavior) || !/^[0-9a-f-]{36}$/i.test(id))
       throw new Error('Invalid decision');
