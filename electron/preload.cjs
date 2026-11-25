@@ -66,6 +66,7 @@ const hub = {
   outlookRefresh: () => invoke('outlook:refresh'),
   outlookDisconnect: () => invoke('outlook:disconnect'),
   outlookOpen: (id) => invoke('outlook:open', id),
+  onOpenMail: (callback) => subscribe('openMail', callback),
   onOutlook: (callback) => subscribe('outlookState', callback),
   updateState: () => invoke('updates:state'),
   checkForUpdates: () => invoke('updates:check'),

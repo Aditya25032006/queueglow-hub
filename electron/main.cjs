@@ -302,6 +302,47 @@ function agentNotification(event) {
   }).show();
 }
 
+const mailSeen = new Map();
+const mailNotifications = new Map();
+const MAIL_POLL_INTERVAL = 60 * 1000;
+
+function onMailState(provider, state) {
+  if (win && !win.isDestroyed()) win.webContents.send(provider + 'State', state);
+  if (!state.connected) {
+    mailSeen.delete(provider);
+    return;
+  }
+  if (state.loading || state.error) return;
+  const account = state.email.toLowerCase();
+  const last = mailSeen.get(provider);
+  const seen = last?.account === account ? last.ids : null;
+  const ids = state.messages.map(({ id }) => id);
+  mailSeen.set(provider, { account, ids: new Set([...ids, ...(seen || [])].slice(0, 100)) });
+  if (!seen) return;
+  const fresh = state.messages.filter(({ id }) => !seen.has(id));
+  if (!fresh.length || !Notification.isSupported() || !store.setting('notifications')) return;
+  if (store.setting('focusGuard') && store.hasActiveFocus()) return;
+  const name = provider === 'gmail' ? 'Gmail' : 'Outlook';
+  const notification = new Notification({
+    title: fresh.length === 1 ? `New ${name} message` : `${fresh.length} new ${name} messages`,
+    body: 'Open Queueglow to view your inbox.',
+    silent: !store.setting('sound'),
+  });
+  mailNotifications.get(provider)?.close();
+  mailNotifications.set(provider, notification);
+  notification.once('click', () => {
+    if (!win || win.isDestroyed()) return;
+    win.show();
+    resize(false);
+    win.focus();
+    win.webContents.send('openMail', provider);
+  });
+  notification.once('close', () => {
+    if (mailNotifications.get(provider) === notification) mailNotifications.delete(provider);
+  });
+  notification.show();
+}
+
 function pollEvents() {
   const inbox = path.join(ipcRoot, 'inbox');
   fs.mkdirSync(inbox, { recursive: true });
@@ -1186,21 +1227,23 @@ app.whenReady().then(async () => {
     file: path.join(root, 'gmail-session.bin'),
     safeStorage,
     openExternal: (url) => shell.openExternal(url),
-    onChange: (state) => {
-      if (win && !win.isDestroyed()) win.webContents.send('gmailState', state);
-    },
+    onChange: (state) => onMailState('gmail', state),
   });
   outlookBridge = new OutlookBridge({
     clientId: localClientId('outlook') || process.env.QUEUEGLOW_MICROSOFT_CLIENT_ID,
     file: path.join(root, 'outlook-session.bin'),
     safeStorage,
     openExternal: (url) => shell.openExternal(url),
-    onChange: (state) => {
-      if (win && !win.isDestroyed()) win.webContents.send('outlookState', state);
-    },
+    onChange: (state) => onMailState('outlook', state),
   });
   outlookBridge.initialize().catch(() => {});
   gmailBridge.initialize().catch(() => {});
+  setInterval(() => {
+    for (const bridge of [gmailBridge, outlookBridge]) {
+      const { connected, loading } = bridge.state();
+      if (connected && !loading) bridge.refresh().catch(() => {});
+    }
+  }, MAIL_POLL_INTERVAL);
   register();
   configureUpdater();
   try {

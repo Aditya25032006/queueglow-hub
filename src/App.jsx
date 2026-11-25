@@ -192,6 +192,14 @@ export default function App() {
   }, []);
   useEffect(() => window.hub.onGmail(setGmail), []);
   useEffect(() => window.hub.onOutlook(setOutlook), []);
+  useEffect(
+    () =>
+      window.hub.onOpenMail((provider) => {
+        setMailProvider(provider);
+        setPage('mail');
+      }),
+    [],
+  );
   useEffect(() => {
     if (page !== 'mail') return;
     const setter = mailProvider === 'outlook' ? setOutlook : setGmail;
