@@ -44,7 +44,6 @@ const appLabels = {
   clips: 'Clips',
   note: 'Notes',
   agenda: 'Agenda',
-  mail: 'Mail',
 };
 const providerNames = { codex: 'Codex', claude: 'Claude Code' };
 const bridge = window.queueglowSettings;

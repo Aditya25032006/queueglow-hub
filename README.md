@@ -23,7 +23,6 @@ Queueglow stays out of the taskbar and is controlled from the tray menu.
 
 **Mail**
 
-- Optional Outlook sign-in using read-only inbox access; recent sender, subject, and short previews only
 
 **Productivity**
 
@@ -63,7 +62,6 @@ Queueglow has no telemetry. Local data lives in `%LOCALAPPDATA%\Queueglow`.
 | Online lyrics     | Off             | Track title and artist go to [LRCLIB](https://lrclib.net/docs) once enabled; results are cached for the session |
 | Robo              | Only on submit  | Your question goes to the selected provider. An explicitly attached screen or window image is sent with it      |
 | OpenAI API key    | Optional        | Stored with Windows encryption                                                                                  |
-| Outlook             | Only on connect | OAuth requests read-only access. Up to five short inbox previews stay in memory; the token is encrypted locally |
 
 ## Build from source
 
@@ -111,8 +109,8 @@ Open an issue for reproducible bugs. Include your Windows version, display scale
 
 MIT. See [LICENSE](LICENSE).
 
-### Local Outlook and Codex setup
+### Local Echo Music and Codex setup
 
-- In **Mail**, save your public Outlook application client ID, then choose **Connect Outlook** to sign in directly in your browser. Inbox access is read-only.
-- Outlook requires a Microsoft Entra **public client** with the `http://127.0.0.1` redirect URI and delegated `User.Read` and `Mail.Read`. Select support for personal Microsoft accounts if you use Outlook.com. See [Microsoft redirect URI configuration](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url).
+- Music can launch a compatible installed Echo Music build in the background and use its playback controls while its window is hidden.
+
 - On Linux, **Settings → Connections → Codex → Connect** installs activity hooks for the Codex CLI. Start a fresh CLI session, enter `/hooks`, and review and trust the Queueglow hooks. They send lifecycle labels to the local island. Codex itself handles approvals.

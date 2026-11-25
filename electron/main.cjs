@@ -23,7 +23,7 @@ const { autoUpdater } = require('electron-updater');
 const { HubStore, isProgramShortcut, shortcutExtensions } = require('./store.cjs');
 const hooks = require('./hooks.cjs');
 const { MediaBridge } = require('./media.cjs');
-const { OutlookBridge } = require('./outlook.cjs');
+const { echoInstalled, launchEcho, requestEcho } = require('./echo-music.cjs');
 const { discoverCli, chooseProvider, askCli, clipAnswer } = require('./robo-cli.cjs');
 const { DURATION_MS, IDLE_SECONDS, gaze } = require('./island-motion.cjs');
 const {
@@ -50,7 +50,6 @@ let store,
   settingsWin,
   tray,
   mediaBridge,
-  outlookBridge,
   folded = true,
   targetFolded = true,
   motion = 'idle',
@@ -300,47 +299,6 @@ function agentNotification(event) {
   }).show();
 }
 
-const mailSeen = new Map();
-const mailNotifications = new Map();
-const MAIL_POLL_INTERVAL = 60 * 1000;
-
-function onMailState(provider, state) {
-  if (win && !win.isDestroyed()) win.webContents.send(provider + 'State', state);
-  if (!state.connected) {
-    mailSeen.delete(provider);
-    return;
-  }
-  if (state.loading || state.error) return;
-  const account = state.email.toLowerCase();
-  const last = mailSeen.get(provider);
-  const seen = last?.account === account ? last.ids : null;
-  const ids = state.messages.map(({ id }) => id);
-  mailSeen.set(provider, { account, ids: new Set([...ids, ...(seen || [])].slice(0, 100)) });
-  if (!seen) return;
-  const fresh = state.messages.filter(({ id }) => !seen.has(id));
-  if (!fresh.length || !Notification.isSupported() || !store.setting('notifications')) return;
-  if (store.setting('focusGuard') && store.hasActiveFocus()) return;
-  const name = 'Outlook';
-  const notification = new Notification({
-    title: fresh.length === 1 ? `New ${name} message` : `${fresh.length} new ${name} messages`,
-    body: 'Open Queueglow to view your inbox.',
-    silent: !store.setting('sound'),
-  });
-  mailNotifications.get(provider)?.close();
-  mailNotifications.set(provider, notification);
-  notification.once('click', () => {
-    if (!win || win.isDestroyed()) return;
-    win.show();
-    resize(false);
-    win.focus();
-    win.webContents.send('openMail', provider);
-  });
-  notification.once('close', () => {
-    if (mailNotifications.get(provider) === notification) mailNotifications.delete(provider);
-  });
-  notification.show();
-}
-
 function pollEvents() {
   const inbox = path.join(ipcRoot, 'inbox');
   fs.mkdirSync(inbox, { recursive: true });
@@ -444,6 +402,19 @@ function openTray() {
           resize(false);
         },
       },
+      ...(echoInstalled()
+        ? [
+            {
+              label: 'Echo Music in background',
+              click: () => launchEcho(false).catch(console.warn),
+            },
+            { label: 'Show Echo Music', click: () => launchEcho(true).catch(console.warn) },
+            { label: 'Echo Music: Play / Pause', click: () => requestEcho('playPause') },
+            { label: 'Echo Music: Previous', click: () => requestEcho('previous') },
+            { label: 'Echo Music: Next', click: () => requestEcho('next') },
+            { label: 'Quit Echo Music', click: () => requestEcho('quit') },
+          ]
+        : []),
       { label: 'Fold to eyes', click: () => resize(true) },
       { label: 'Settings', click: () => openSettingsWindow() },
       { type: 'separator' },
@@ -750,37 +721,10 @@ function register() {
     }
   });
   ipcMain.handle('state', current);
-  for (const action of ['state', 'connect', 'refresh', 'disconnect']) {
-    ipcMain.handle(`outlook:${action}`, (event) => {
-      if (event.sender !== win?.webContents) throw new Error('Invalid Outlook request');
-      return outlookBridge[action]();
-    });
-  }
-  ipcMain.handle('outlook:open', (event, id) => {
-    if (event.sender !== win?.webContents) throw new Error('Invalid Outlook request');
-    const url = outlookBridge.messageUrl(id);
-    if (!url) throw new Error('Outlook message is unavailable');
-    return shell.openExternal(url);
-  });
-  ipcMain.handle('mail:configure', (event, clientId) => {
-    if (event.sender !== win?.webContents) throw new Error('Invalid mail request');
-    const bridge = outlookBridge;
-    const format = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-    if (bridge.view.loading || bridge.tokens)
-      throw new Error('Disconnect this account before changing its client ID');
-    if (typeof clientId !== 'string' || clientId.length > 200 || !format.test(clientId.trim()))
-      throw new Error('Enter the public OAuth application client ID');
-    clientId = clientId.trim();
-    const file = path.join(root, 'outlook-client-id');
-    const temporary = file + '.' + crypto.randomUUID();
-    try {
-      fs.writeFileSync(temporary, clientId, { mode: 0o600, flag: 'wx' });
-      fs.renameSync(temporary, file);
-    } finally {
-      fs.rmSync(temporary, { force: true });
-    }
-    bridge.clientId = clientId;
-    return bridge.publish({ error: '' });
+  ipcMain.handle('echoMusic:launch', (event, show) => {
+    if (event.sender !== win?.webContents || typeof show !== 'boolean')
+      throw new Error('Invalid Echo Music request');
+    return launchEcho(show);
   });
   ipcMain.handle('updates:state', () => updateState);
   ipcMain.handle('updates:check', async () => {
@@ -1182,30 +1126,10 @@ async function lockLinuxInstance() {
   return locked;
 }
 
-function localClientId(provider) {
-  try {
-    return fs.readFileSync(path.join(root, provider + '-client-id'), 'utf8').trim();
-  } catch {
-    return '';
-  }
-}
-
 app.whenReady().then(async () => {
   if (!(await lockLinuxInstance())) return app.exit(0);
   fs.mkdirSync(root, { recursive: true });
   store = new HubStore(root);
-  outlookBridge = new OutlookBridge({
-    clientId: localClientId('outlook') || process.env.QUEUEGLOW_MICROSOFT_CLIENT_ID,
-    file: path.join(root, 'outlook-session.bin'),
-    safeStorage,
-    openExternal: (url) => shell.openExternal(url),
-    onChange: (state) => onMailState('outlook', state),
-  });
-  outlookBridge.initialize().catch(() => {});
-  setInterval(() => {
-    const { connected, loading } = outlookBridge.state();
-    if (connected && !loading) outlookBridge.refresh().catch(() => {});
-  }, MAIL_POLL_INTERVAL);
   register();
   configureUpdater();
   try {

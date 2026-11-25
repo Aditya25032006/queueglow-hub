@@ -11,7 +11,6 @@ import {
   Copy,
   FileText,
   CalendarDays,
-  Mail,
   Volume2,
   Plus,
   MoreHorizontal,
@@ -55,7 +54,6 @@ const ICONS = {
   clips: Copy,
   note: FileText,
   agenda: CalendarDays,
-  mail: Mail,
 };
 const NAMES = {
   home: 'Home',
@@ -68,7 +66,6 @@ const NAMES = {
   clips: 'Clips',
   note: 'Note',
   agenda: 'Agenda',
-  mail: 'Mail',
 };
 const fmt = (seconds) =>
   `${Math.floor(Math.max(0, seconds) / 60)
@@ -118,14 +115,6 @@ export default function App() {
   const [error, setError] = useState(''),
     [success, setSuccess] = useState('');
   const [updateState, setUpdateState] = useState({ supported: false, status: 'idle', message: '' });
-  const [mail, setMail] = useState({
-    configured: false,
-    connected: false,
-    loading: false,
-    email: '',
-    messages: [],
-    error: '',
-  });
   const [duration, setDuration] = useState(25),
     [selectedMode, setSelectedMode] = useState('work');
   const [note, setNote] = useState(''),
@@ -183,15 +172,6 @@ export default function App() {
       }
     });
   }, []);
-  useEffect(() => window.hub.onOutlook(setMail), []);
-  useEffect(() => window.hub.onOpenMail(() => setPage('mail')), []);
-  useEffect(() => {
-    if (page !== 'mail') return;
-    window.hub
-      .outlookState()
-      .then(setMail)
-      .catch((e) => setMail((state) => ({ ...state, error: e.message })));
-  }, [page]);
   useEffect(() => {
     window.hub
       .updateState()
@@ -851,96 +831,6 @@ export default function App() {
             setAgendaEnd={setAgendaEnd}
           />
         )}
-        {page === 'mail' && (
-          <section className="mail-page">
-            <div className="mail-heading">
-              <div>
-                <div className="eyebrow">OUTLOOK · READ ONLY</div>
-                <h1>{mail.connected ? mail.email : 'Mail at a glance'}</h1>
-              </div>
-              <div className="mail-actions">
-                {mail.connected ? (
-                  <>
-                    <button
-                      className="soft-button"
-                      onClick={() => window.hub.outlookRefresh()}
-                      disabled={mail.loading}
-                    >
-                      {mail.loading ? 'Refreshing…' : 'Refresh'}
-                    </button>
-                    <button
-                      className="soft-button"
-                      onClick={() => window.hub.outlookDisconnect()}
-                      disabled={mail.loading}
-                    >
-                      Disconnect
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className="soft-button"
-                    onClick={() =>
-                      window.hub
-                        .outlookConnect()
-                        .then(setMail)
-                        .catch((e) => setMail((s) => ({ ...s, loading: false, error: e.message })))
-                    }
-                    disabled={!mail.configured || mail.loading}
-                  >
-                    {mail.loading ? 'Opening browser…' : 'Connect Outlook'}
-                  </button>
-                )}
-              </div>
-            </div>
-            {mail.error && (
-              <p className="mail-error" role="alert">
-                {mail.error}
-              </p>
-            )}
-            {!mail.configured && (
-              <form
-                className="mail-actions"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const id = new FormData(event.currentTarget).get('clientId');
-                  window.hub
-                    .configureMail(id)
-                    .then(setMail)
-                    .catch((error) =>
-                      setMail((previous) => ({ ...previous, error: error.message })),
-                    );
-                }}
-              >
-                <input
-                  name="clientId"
-                  required
-                  maxLength={200}
-                  aria-label="Outlook OAuth client ID"
-                  placeholder="Microsoft Entra client ID"
-                />
-                <button className="soft-button" type="submit">
-                  Save client ID
-                </button>
-              </form>
-            )}
-            {mail.connected && mail.messages.length === 0 && !mail.loading && (
-              <p className="mail-hint">Your inbox is clear.</p>
-            )}
-            <div className="mail-list" aria-label="Recent inbox messages">
-              {mail.messages.slice(0, 3).map((message) => (
-                <button
-                  key={message.id}
-                  className="mail-message"
-                  onClick={() => call(() => window.hub.outlookOpen(message.id))}
-                >
-                  <span className="mail-sender">{message.from || 'Unknown sender'}</span>
-                  <strong>{message.subject}</strong>
-                  <small>{message.snippet}</small>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
         {page === 'all' && (
           <section className="all-page">
             <div className="page-title">All apps</div>
@@ -1237,7 +1127,9 @@ function MusicPage({
         )}
       </div>
       <div className="music-info">
-        <div className="eyebrow">{system ? 'SYSTEM MEDIA' : 'LOCAL MUSIC'}</div>
+        <div className="eyebrow">
+          {system?.source === 'Echo Music' ? 'ECHO MUSIC' : system ? 'SYSTEM MEDIA' : 'LOCAL MUSIC'}
+        </div>
         <h1>{title}</h1>
         <p>
           {system
@@ -1246,6 +1138,23 @@ function MusicPage({
               ? 'Playing from your files'
               : 'Add audio files or play music in another app.'}
         </p>
+        {state.system?.echoInstalled && (
+          <div className="transport">
+            <button
+              className="soft-button"
+              onClick={() => call(() => window.hub.launchEcho(false))}
+            >
+              {state.system.echoVisible
+                ? 'Hide Echo Music'
+                : state.system.echoRunning
+                  ? 'Echo Music in background'
+                  : 'Start Echo Music in background'}
+            </button>
+            <button className="soft-button" onClick={() => call(() => window.hub.launchEcho(true))}>
+              Open Echo Music
+            </button>
+          </div>
+        )}
         {lyric && (
           <p className="music-lyric" aria-label="Current lyric">
             {lyric}
