@@ -23,7 +23,6 @@ const { autoUpdater } = require('electron-updater');
 const { HubStore, isProgramShortcut, shortcutExtensions } = require('./store.cjs');
 const hooks = require('./hooks.cjs');
 const { MediaBridge } = require('./media.cjs');
-const { GmailBridge } = require('./gmail.cjs');
 const { OutlookBridge } = require('./outlook.cjs');
 const { discoverCli, chooseProvider, askCli, clipAnswer } = require('./robo-cli.cjs');
 const { DURATION_MS, IDLE_SECONDS, gaze } = require('./island-motion.cjs');
@@ -51,7 +50,6 @@ let store,
   settingsWin,
   tray,
   mediaBridge,
-  gmailBridge,
   outlookBridge,
   folded = true,
   targetFolded = true,
@@ -322,7 +320,7 @@ function onMailState(provider, state) {
   const fresh = state.messages.filter(({ id }) => !seen.has(id));
   if (!fresh.length || !Notification.isSupported() || !store.setting('notifications')) return;
   if (store.setting('focusGuard') && store.hasActiveFocus()) return;
-  const name = provider === 'gmail' ? 'Gmail' : 'Outlook';
+  const name = 'Outlook';
   const notification = new Notification({
     title: fresh.length === 1 ? `New ${name} message` : `${fresh.length} new ${name} messages`,
     body: 'Open Queueglow to view your inbox.',
@@ -752,21 +750,6 @@ function register() {
     }
   });
   ipcMain.handle('state', current);
-  const gmailHandler = (name, action) =>
-    ipcMain.handle(`gmail:${name}`, async (event) => {
-      if (event.sender !== win?.webContents) throw new Error('Invalid Gmail request');
-      return action();
-    });
-  gmailHandler('state', () => gmailBridge.state());
-  gmailHandler('connect', () => gmailBridge.connect());
-  gmailHandler('refresh', () => gmailBridge.refresh());
-  gmailHandler('disconnect', () => gmailBridge.disconnect());
-  ipcMain.handle('gmail:open', (event, id) => {
-    if (event.sender !== win?.webContents) throw new Error('Invalid Gmail request');
-    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id))
-      throw new Error('Invalid Gmail message');
-    return shell.openExternal(`https://mail.google.com/mail/u/0/#all/${id}`);
-  });
   for (const action of ['state', 'connect', 'refresh', 'disconnect']) {
     ipcMain.handle(`outlook:${action}`, (event) => {
       if (event.sender !== win?.webContents) throw new Error('Invalid Outlook request');
@@ -779,20 +762,16 @@ function register() {
     if (!url) throw new Error('Outlook message is unavailable');
     return shell.openExternal(url);
   });
-  ipcMain.handle('mail:configure', (event, provider, clientId) => {
+  ipcMain.handle('mail:configure', (event, clientId) => {
     if (event.sender !== win?.webContents) throw new Error('Invalid mail request');
-    const providers = {
-      gmail: [gmailBridge, /^[a-z0-9-]+\.apps\.googleusercontent\.com$/i],
-      outlook: [outlookBridge, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i],
-    };
-    if (!Object.hasOwn(providers, provider)) throw new Error('Unknown mail provider');
-    const [bridge, format] = providers[provider];
+    const bridge = outlookBridge;
+    const format = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
     if (bridge.view.loading || bridge.tokens)
       throw new Error('Disconnect this account before changing its client ID');
     if (typeof clientId !== 'string' || clientId.length > 200 || !format.test(clientId.trim()))
       throw new Error('Enter the public OAuth application client ID');
     clientId = clientId.trim();
-    const file = path.join(root, provider + '-client-id');
+    const file = path.join(root, 'outlook-client-id');
     const temporary = file + '.' + crypto.randomUUID();
     try {
       fs.writeFileSync(temporary, clientId, { mode: 0o600, flag: 'wx' });
@@ -1215,20 +1194,6 @@ app.whenReady().then(async () => {
   if (!(await lockLinuxInstance())) return app.exit(0);
   fs.mkdirSync(root, { recursive: true });
   store = new HubStore(root);
-  let googleClientId = '';
-  try {
-    googleClientId = JSON.parse(
-      fs.readFileSync(path.join(__dirname, '..', 'dist', 'queueglow-google-oauth.json'), 'utf8'),
-    ).clientId;
-  } catch {}
-  gmailBridge = new GmailBridge({
-    clientId:
-      localClientId('gmail') || process.env.QUEUEGLOW_GOOGLE_CLIENT_ID?.trim() || googleClientId,
-    file: path.join(root, 'gmail-session.bin'),
-    safeStorage,
-    openExternal: (url) => shell.openExternal(url),
-    onChange: (state) => onMailState('gmail', state),
-  });
   outlookBridge = new OutlookBridge({
     clientId: localClientId('outlook') || process.env.QUEUEGLOW_MICROSOFT_CLIENT_ID,
     file: path.join(root, 'outlook-session.bin'),
@@ -1237,12 +1202,9 @@ app.whenReady().then(async () => {
     onChange: (state) => onMailState('outlook', state),
   });
   outlookBridge.initialize().catch(() => {});
-  gmailBridge.initialize().catch(() => {});
   setInterval(() => {
-    for (const bridge of [gmailBridge, outlookBridge]) {
-      const { connected, loading } = bridge.state();
-      if (connected && !loading) bridge.refresh().catch(() => {});
-    }
+    const { connected, loading } = outlookBridge.state();
+    if (connected && !loading) outlookBridge.refresh().catch(() => {});
   }, MAIL_POLL_INTERVAL);
   register();
   configureUpdater();

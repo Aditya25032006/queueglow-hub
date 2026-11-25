@@ -38,8 +38,6 @@ jobs:
 
       - name: Build renderer
         run: npm run build
-        env:
-          QUEUEGLOW_GOOGLE_CLIENT_ID: ${{ vars.QUEUEGLOW_GOOGLE_CLIENT_ID }}
 
       - name: Create installer and update metadata
         run: npx electron-builder --config scripts/electron-builder.config.cjs ${{ matrix.builder-args }} --x64 --publish never

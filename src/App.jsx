@@ -118,7 +118,7 @@ export default function App() {
   const [error, setError] = useState(''),
     [success, setSuccess] = useState('');
   const [updateState, setUpdateState] = useState({ supported: false, status: 'idle', message: '' });
-  const [gmail, setGmail] = useState({
+  const [mail, setMail] = useState({
     configured: false,
     connected: false,
     loading: false,
@@ -126,13 +126,6 @@ export default function App() {
     messages: [],
     error: '',
   });
-  const [outlook, setOutlook] = useState(gmail);
-  const [mailProvider, setMailProvider] = useState('gmail');
-  const isOutlook = mailProvider === 'outlook';
-  const mail = isOutlook ? outlook : gmail;
-  const setMail = isOutlook ? setOutlook : setGmail;
-  const mailName = isOutlook ? 'Outlook' : 'Gmail';
-  const mailAction = (action, ...args) => window.hub[mailProvider + action](...args);
   const [duration, setDuration] = useState(25),
     [selectedMode, setSelectedMode] = useState('work');
   const [note, setNote] = useState(''),
@@ -190,23 +183,15 @@ export default function App() {
       }
     });
   }, []);
-  useEffect(() => window.hub.onGmail(setGmail), []);
-  useEffect(() => window.hub.onOutlook(setOutlook), []);
-  useEffect(
-    () =>
-      window.hub.onOpenMail((provider) => {
-        setMailProvider(provider);
-        setPage('mail');
-      }),
-    [],
-  );
+  useEffect(() => window.hub.onOutlook(setMail), []);
+  useEffect(() => window.hub.onOpenMail(() => setPage('mail')), []);
   useEffect(() => {
     if (page !== 'mail') return;
-    const setter = mailProvider === 'outlook' ? setOutlook : setGmail;
-    window.hub[mailProvider + 'State']()
-      .then(setter)
-      .catch((e) => setter((state) => ({ ...state, error: e.message })));
-  }, [page, mailProvider]);
+    window.hub
+      .outlookState()
+      .then(setMail)
+      .catch((e) => setMail((state) => ({ ...state, error: e.message })));
+  }, [page]);
   useEffect(() => {
     window.hub
       .updateState()
@@ -870,15 +855,7 @@ export default function App() {
           <section className="mail-page">
             <div className="mail-heading">
               <div>
-                <select
-                  className="soft-button"
-                  aria-label="Mail provider"
-                  value={mailProvider}
-                  onChange={(event) => setMailProvider(event.target.value)}
-                >
-                  <option value="gmail">Gmail</option>
-                  <option value="outlook">Outlook</option>
-                </select>
+                <div className="eyebrow">OUTLOOK · READ ONLY</div>
                 <h1>{mail.connected ? mail.email : 'Mail at a glance'}</h1>
               </div>
               <div className="mail-actions">
@@ -886,14 +863,14 @@ export default function App() {
                   <>
                     <button
                       className="soft-button"
-                      onClick={() => mailAction('Refresh')}
+                      onClick={() => window.hub.outlookRefresh()}
                       disabled={mail.loading}
                     >
                       {mail.loading ? 'Refreshing…' : 'Refresh'}
                     </button>
                     <button
                       className="soft-button"
-                      onClick={() => mailAction('Disconnect')}
+                      onClick={() => window.hub.outlookDisconnect()}
                       disabled={mail.loading}
                     >
                       Disconnect
@@ -903,13 +880,14 @@ export default function App() {
                   <button
                     className="soft-button"
                     onClick={() =>
-                      mailAction('Connect')
+                      window.hub
+                        .outlookConnect()
                         .then(setMail)
                         .catch((e) => setMail((s) => ({ ...s, loading: false, error: e.message })))
                     }
                     disabled={!mail.configured || mail.loading}
                   >
-                    {mail.loading ? 'Opening browser…' : `Connect ${mailName}`}
+                    {mail.loading ? 'Opening browser…' : 'Connect Outlook'}
                   </button>
                 )}
               </div>
@@ -921,13 +899,12 @@ export default function App() {
             )}
             {!mail.configured && (
               <form
-                key={mailProvider}
                 className="mail-actions"
                 onSubmit={(event) => {
                   event.preventDefault();
                   const id = new FormData(event.currentTarget).get('clientId');
                   window.hub
-                    .configureMail(mailProvider, id)
+                    .configureMail(id)
                     .then(setMail)
                     .catch((error) =>
                       setMail((previous) => ({ ...previous, error: error.message })),
@@ -938,8 +915,8 @@ export default function App() {
                   name="clientId"
                   required
                   maxLength={200}
-                  aria-label={`${mailName} OAuth client ID`}
-                  placeholder={isOutlook ? 'Microsoft Entra client ID' : 'Google Cloud client ID'}
+                  aria-label="Outlook OAuth client ID"
+                  placeholder="Microsoft Entra client ID"
                 />
                 <button className="soft-button" type="submit">
                   Save client ID
@@ -954,7 +931,7 @@ export default function App() {
                 <button
                   key={message.id}
                   className="mail-message"
-                  onClick={() => call(() => mailAction('Open', message.id))}
+                  onClick={() => call(() => window.hub.outlookOpen(message.id))}
                 >
                   <span className="mail-sender">{message.from || 'Unknown sender'}</span>
                   <strong>{message.subject}</strong>
