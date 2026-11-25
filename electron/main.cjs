@@ -116,6 +116,11 @@ function islandInput(fold) {
       },
     ]);
     shapedNotch = true;
+  } else if (linuxX11) {
+    // An empty shape leaves the X11 window with no visible or interactive area.
+    const { width, height } = win.getBounds();
+    win.setShape([{ x: 0, y: 0, width, height }]);
+    shapedNotch = false;
   } else if (shapedNotch) {
     win.setShape([]);
     shapedNotch = false;
