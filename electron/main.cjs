@@ -34,6 +34,11 @@ const {
 const { openLinuxSettings, launchDesktopApp } = require('./linux-system.cjs');
 const { wallpaperAccent } = require('./wallpaper.cjs');
 
+// Native Wayland does not let the island position itself at the screen edge.
+const linuxX11 =
+  process.platform === 'linux' &&
+  Boolean(process.env.DISPLAY) &&
+  (app.commandLine.getSwitchValue('ozone-platform') === 'x11' || !process.env.WAYLAND_DISPLAY);
 if (process.env.QUEUEGLOW_SOFTWARE_RENDER === '1') app.disableHardwareAcceleration();
 
 const root =
@@ -97,7 +102,8 @@ function resetIslandBounds() {
 
 function islandInput(fold) {
   const clickableNotch = fold && store.setting('islandExpansion') === 'click';
-  if (clickableNotch && ['win32', 'linux'].includes(process.platform)) {
+  const captureNotch = fold && (clickableNotch || linuxX11);
+  if (captureNotch && (process.platform === 'win32' || linuxX11)) {
     const area = win.getBounds();
     const zoom = win.webContents.getZoomFactor();
     const width = Math.round(FOLDED.width * zoom);
@@ -114,7 +120,7 @@ function islandInput(fold) {
     win.setShape([]);
     shapedNotch = false;
   }
-  const ignore = fold && !clickableNotch;
+  const ignore = fold && !captureNotch;
   win.setIgnoreMouseEvents(ignore, ignore ? { forward: true } : undefined);
 }
 
@@ -203,7 +209,8 @@ function resize(fold, snap = false) {
 }
 function pointerInsideNotch(point) {
   const rect = win.getBounds();
-  const notch = islandSize(FOLDED);
+  const zoom = win.webContents.getZoomFactor();
+  const notch = { width: FOLDED.width * zoom, height: FOLDED.height * zoom };
   return (
     point.x >= rect.x + (rect.width - notch.width) / 2 &&
     point.x < rect.x + (rect.width + notch.width) / 2 &&
@@ -1108,7 +1115,7 @@ app.whenReady().then(async () => {
     ).clientId;
   } catch {}
   gmailBridge = new GmailBridge({
-    clientId: googleClientId,
+    clientId: process.env.QUEUEGLOW_GOOGLE_CLIENT_ID?.trim() || googleClientId,
     file: path.join(root, 'gmail-session.bin'),
     safeStorage,
     openExternal: (url) => shell.openExternal(url),

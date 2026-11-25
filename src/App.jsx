@@ -334,6 +334,10 @@ export default function App() {
       <button
         className="island-notch"
         aria-label="Open Queueglow"
+        onMouseEnter={() => {
+          if (state.folded && state.settings?.islandExpansion !== 'click')
+            call(() => window.hub.expand());
+        }}
         onClick={() => state.folded && call(() => window.hub.expand())}
       >
         <div className="eyes">
