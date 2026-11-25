@@ -38,3 +38,5 @@ A packaged run in a disposable profile started and stopped a one-minute Focus ti
 Linux Connections reports that the current agent hooks require Windows. A packaged smoke test checked that both hook registration IPC routes reject the operation and leave the isolated Codex and Claude configuration paths untouched. Removal of an existing Queueglow hook remains available.
 
 The live Ubuntu radio test passed using the Linux adapter. Bluetooth and Wi-Fi each read back as off after disabling and on after restoring. Wi-Fi reassociated, both radios ended in their original enabled state, and the regular AppImage service stayed running.
+
+The GitHub-hosted update passed on the fork. A disposable packaged 0.1.5 client found release `0.1.6`, downloaded and checksum-verified the AppImage, then installed it. The installed bytes matched the published asset, the isolated autostart entry followed the new filename, and the installed app reported 0.1.6 at launch. The regular 0.1.5 service remained running.
