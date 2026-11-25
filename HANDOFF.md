@@ -31,3 +31,5 @@ The local tag workflow now stages Linux and Windows assets in separate jobs and 
 Expanded the packaged smoke check to cover Focus, Agenda, Tray, and both radio state transitions against isolated command fixtures. Live radio toggles, interactive Gmail authorization, login after logout, and a GitHub-hosted release remain external verification steps. The Linux agent hook decision is still pending.
 
 Linux Connections now prevents registering the existing Windows-only hook. A packaged test verified the UI and both IPC routes without creating either provider configuration file. AppImage SHA-256 is `c7034104e6b4f82cb2470b6f4ec2740f17486a465fcfe69cb1d4695828ff1aa5`. Native Linux hooks remain gated on the scope decision.
+
+The approved live Bluetooth and Wi-Fi cycle passed and both radios were restored. The GitHub test release is approved for the fork, but the local Git push dry run failed with `fatal: could not read Username for 'https://github.com': terminal prompts disabled`. The connected Codex GitHub toolset has no release creation or asset upload action. A release-capable authenticated GitHub session is needed.

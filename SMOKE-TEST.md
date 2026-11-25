@@ -36,3 +36,5 @@ GNOME launcher integration passed. The desktop entry validated and GIO launched 
 A packaged run in a disposable profile started and stopped a one-minute Focus timer, added and removed an Agenda event, and accepted and removed a four-byte file through the Tray drop API. Wi-Fi and Bluetooth turned off and back on through the packaged IPC handlers against isolated NetworkManager and BlueZ command fixtures. Neither physical radio was switched during this test.
 
 Linux Connections reports that the current agent hooks require Windows. A packaged smoke test checked that both hook registration IPC routes reject the operation and leave the isolated Codex and Claude configuration paths untouched. Removal of an existing Queueglow hook remains available.
+
+The live Ubuntu radio test passed using the Linux adapter. Bluetooth and Wi-Fi each read back as off after disabling and on after restoring. Wi-Fi reassociated, both radios ended in their original enabled state, and the regular AppImage service stayed running.
