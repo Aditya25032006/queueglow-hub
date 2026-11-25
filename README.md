@@ -117,3 +117,10 @@ Open an issue for reproducible bugs. Include your Windows version, display scale
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Local Gmail, Outlook, and Codex setup
+
+- In **Mail**, choose **Gmail** or **Outlook**. Save the provider's public application client ID, then choose **Connect** to sign in directly in your browser. The two inbox connections are independent and read-only.
+- Gmail requires a Google Cloud **Desktop app** OAuth client and the Gmail API. If the OAuth app is in testing, add your Google account as a test user. See [Google desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app).
+- Outlook requires a Microsoft Entra **public client** with the `http://127.0.0.1` redirect URI and delegated `User.Read` and `Mail.Read`. Select support for personal Microsoft accounts if you use Outlook.com. See [Microsoft redirect URI configuration](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url).
+- On Linux, **Settings → Connections → Codex → Connect** installs activity hooks for the Codex CLI. Start a fresh CLI session, enter `/hooks`, and review and trust the Queueglow hooks. They send lifecycle labels to the local island. Codex itself handles approvals.

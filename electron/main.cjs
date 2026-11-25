@@ -24,6 +24,7 @@ const { HubStore, isProgramShortcut, shortcutExtensions } = require('./store.cjs
 const hooks = require('./hooks.cjs');
 const { MediaBridge } = require('./media.cjs');
 const { GmailBridge } = require('./gmail.cjs');
+const { OutlookBridge } = require('./outlook.cjs');
 const { discoverCli, chooseProvider, askCli, clipAnswer } = require('./robo-cli.cjs');
 const { DURATION_MS, IDLE_SECONDS, gaze } = require('./island-motion.cjs');
 const {
@@ -51,6 +52,7 @@ let store,
   tray,
   mediaBridge,
   gmailBridge,
+  outlookBridge,
   folded = true,
   targetFolded = true,
   motion = 'idle',
@@ -423,15 +425,30 @@ function canLaunchOnLogin() {
   );
 }
 
-function hookScript() {
+function nativeCodexHook(provider) {
+  return provider === 'codex' && process.platform === 'linux' && fs.existsSync('/usr/bin/python3');
+}
+
+function hookScript(provider) {
+  if (nativeCodexHook(provider)) return path.join(root, 'agent_hook.py');
   const packaged = path.join(process.resourcesPath, 'agent_hook.ps1');
   return fs.existsSync(packaged) ? packaged : path.join(__dirname, 'agent_hook.ps1');
 }
 
 function changeAgentHook(provider, action) {
-  if (action === 'connect' && process.platform !== 'win32')
-    throw new Error('Coding-agent hooks currently require Windows');
-  return hooks.change(provider, action, hookScript());
+  const executable = hookScript(provider);
+  if (action === 'connect' && process.platform !== 'win32') {
+    if (!nativeCodexHook(provider)) throw new Error('Hooks are unavailable for this agent');
+    const temporary = executable + '.' + crypto.randomUUID();
+    try {
+      fs.copyFileSync(path.join(__dirname, 'agent_hook.py'), temporary, fs.constants.COPYFILE_EXCL);
+      fs.chmodSync(temporary, 0o600);
+      fs.renameSync(temporary, executable);
+    } finally {
+      fs.rmSync(temporary, { force: true });
+    }
+  }
+  return hooks.change(provider, action, executable);
 }
 
 function settingsActivity(state) {
@@ -459,8 +476,8 @@ function currentSettings() {
   const connections = Object.fromEntries(
     ['codex', 'claude'].map((provider) => {
       try {
-        const status = hooks.registrationStatus(provider, hookScript());
-        if (process.platform === 'win32') return [provider, status];
+        const status = hooks.registrationStatus(provider, hookScript(provider));
+        if (process.platform === 'win32' || nativeCodexHook(provider)) return [provider, status];
         return [provider, status === 'disconnected' ? 'unsupported' : 'remove-only'];
       } catch {
         return [provider, 'unavailable'];
@@ -708,6 +725,42 @@ function register() {
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id))
       throw new Error('Invalid Gmail message');
     return shell.openExternal(`https://mail.google.com/mail/u/0/#all/${id}`);
+  });
+  for (const action of ['state', 'connect', 'refresh', 'disconnect']) {
+    ipcMain.handle(`outlook:${action}`, (event) => {
+      if (event.sender !== win?.webContents) throw new Error('Invalid Outlook request');
+      return outlookBridge[action]();
+    });
+  }
+  ipcMain.handle('outlook:open', (event, id) => {
+    if (event.sender !== win?.webContents) throw new Error('Invalid Outlook request');
+    const url = outlookBridge.messageUrl(id);
+    if (!url) throw new Error('Outlook message is unavailable');
+    return shell.openExternal(url);
+  });
+  ipcMain.handle('mail:configure', (event, provider, clientId) => {
+    if (event.sender !== win?.webContents) throw new Error('Invalid mail request');
+    const providers = {
+      gmail: [gmailBridge, /^[a-z0-9-]+\.apps\.googleusercontent\.com$/i],
+      outlook: [outlookBridge, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i],
+    };
+    if (!Object.hasOwn(providers, provider)) throw new Error('Unknown mail provider');
+    const [bridge, format] = providers[provider];
+    if (bridge.view.loading || bridge.tokens)
+      throw new Error('Disconnect this account before changing its client ID');
+    if (typeof clientId !== 'string' || clientId.length > 200 || !format.test(clientId.trim()))
+      throw new Error('Enter the public OAuth application client ID');
+    clientId = clientId.trim();
+    const file = path.join(root, provider + '-client-id');
+    const temporary = file + '.' + crypto.randomUUID();
+    try {
+      fs.writeFileSync(temporary, clientId, { mode: 0o600, flag: 'wx' });
+      fs.renameSync(temporary, file);
+    } finally {
+      fs.rmSync(temporary, { force: true });
+    }
+    bridge.clientId = clientId;
+    return bridge.publish({ error: '' });
   });
   ipcMain.handle('updates:state', () => updateState);
   ipcMain.handle('updates:check', async () => {
@@ -1109,6 +1162,14 @@ async function lockLinuxInstance() {
   return locked;
 }
 
+function localClientId(provider) {
+  try {
+    return fs.readFileSync(path.join(root, provider + '-client-id'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
 app.whenReady().then(async () => {
   if (!(await lockLinuxInstance())) return app.exit(0);
   fs.mkdirSync(root, { recursive: true });
@@ -1120,7 +1181,8 @@ app.whenReady().then(async () => {
     ).clientId;
   } catch {}
   gmailBridge = new GmailBridge({
-    clientId: process.env.QUEUEGLOW_GOOGLE_CLIENT_ID?.trim() || googleClientId,
+    clientId:
+      localClientId('gmail') || process.env.QUEUEGLOW_GOOGLE_CLIENT_ID?.trim() || googleClientId,
     file: path.join(root, 'gmail-session.bin'),
     safeStorage,
     openExternal: (url) => shell.openExternal(url),
@@ -1128,6 +1190,16 @@ app.whenReady().then(async () => {
       if (win && !win.isDestroyed()) win.webContents.send('gmailState', state);
     },
   });
+  outlookBridge = new OutlookBridge({
+    clientId: localClientId('outlook') || process.env.QUEUEGLOW_MICROSOFT_CLIENT_ID,
+    file: path.join(root, 'outlook-session.bin'),
+    safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+    onChange: (state) => {
+      if (win && !win.isDestroyed()) win.webContents.send('outlookState', state);
+    },
+  });
+  outlookBridge.initialize().catch(() => {});
   gmailBridge.initialize().catch(() => {});
   register();
   configureUpdater();

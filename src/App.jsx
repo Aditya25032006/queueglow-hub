@@ -126,6 +126,13 @@ export default function App() {
     messages: [],
     error: '',
   });
+  const [outlook, setOutlook] = useState(gmail);
+  const [mailProvider, setMailProvider] = useState('gmail');
+  const isOutlook = mailProvider === 'outlook';
+  const mail = isOutlook ? outlook : gmail;
+  const setMail = isOutlook ? setOutlook : setGmail;
+  const mailName = isOutlook ? 'Outlook' : 'Gmail';
+  const mailAction = (action, ...args) => window.hub[mailProvider + action](...args);
   const [duration, setDuration] = useState(25),
     [selectedMode, setSelectedMode] = useState('work');
   const [note, setNote] = useState(''),
@@ -184,13 +191,14 @@ export default function App() {
     });
   }, []);
   useEffect(() => window.hub.onGmail(setGmail), []);
+  useEffect(() => window.hub.onOutlook(setOutlook), []);
   useEffect(() => {
-    if (page === 'mail')
-      window.hub
-        .gmailState()
-        .then(setGmail)
-        .catch((e) => setGmail((s) => ({ ...s, error: e.message })));
-  }, [page]);
+    if (page !== 'mail') return;
+    const setter = mailProvider === 'outlook' ? setOutlook : setGmail;
+    window.hub[mailProvider + 'State']()
+      .then(setter)
+      .catch((e) => setter((state) => ({ ...state, error: e.message })));
+  }, [page, mailProvider]);
   useEffect(() => {
     window.hub
       .updateState()
@@ -854,23 +862,31 @@ export default function App() {
           <section className="mail-page">
             <div className="mail-heading">
               <div>
-                <div className="eyebrow">GOOGLE MAIL · READ ONLY</div>
-                <h1>{gmail.connected ? gmail.email : 'Mail at a glance'}</h1>
+                <select
+                  className="soft-button"
+                  aria-label="Mail provider"
+                  value={mailProvider}
+                  onChange={(event) => setMailProvider(event.target.value)}
+                >
+                  <option value="gmail">Gmail</option>
+                  <option value="outlook">Outlook</option>
+                </select>
+                <h1>{mail.connected ? mail.email : 'Mail at a glance'}</h1>
               </div>
               <div className="mail-actions">
-                {gmail.connected ? (
+                {mail.connected ? (
                   <>
                     <button
                       className="soft-button"
-                      onClick={() => window.hub.gmailRefresh()}
-                      disabled={gmail.loading}
+                      onClick={() => mailAction('Refresh')}
+                      disabled={mail.loading}
                     >
-                      {gmail.loading ? 'Refreshing…' : 'Refresh'}
+                      {mail.loading ? 'Refreshing…' : 'Refresh'}
                     </button>
                     <button
                       className="soft-button"
-                      onClick={() => window.hub.gmailDisconnect()}
-                      disabled={gmail.loading}
+                      onClick={() => mailAction('Disconnect')}
+                      disabled={mail.loading}
                     >
                       Disconnect
                     </button>
@@ -879,37 +895,58 @@ export default function App() {
                   <button
                     className="soft-button"
                     onClick={() =>
-                      window.hub
-                        .gmailConnect()
-                        .then(setGmail)
-                        .catch((e) => setGmail((s) => ({ ...s, loading: false, error: e.message })))
+                      mailAction('Connect')
+                        .then(setMail)
+                        .catch((e) => setMail((s) => ({ ...s, loading: false, error: e.message })))
                     }
-                    disabled={!gmail.configured || gmail.loading}
+                    disabled={!mail.configured || mail.loading}
                   >
-                    {gmail.loading ? 'Opening Google…' : 'Connect Google'}
+                    {mail.loading ? 'Opening browser…' : `Connect ${mailName}`}
                   </button>
                 )}
               </div>
             </div>
-            {gmail.error && (
+            {mail.error && (
               <p className="mail-error" role="alert">
-                {gmail.error}
+                {mail.error}
               </p>
             )}
-            {!gmail.configured && (
-              <p className="mail-hint">
-                Gmail sign-in will be available when the app publisher finishes Google OAuth setup.
-              </p>
+            {!mail.configured && (
+              <form
+                key={mailProvider}
+                className="mail-actions"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const id = new FormData(event.currentTarget).get('clientId');
+                  window.hub
+                    .configureMail(mailProvider, id)
+                    .then(setMail)
+                    .catch((error) =>
+                      setMail((previous) => ({ ...previous, error: error.message })),
+                    );
+                }}
+              >
+                <input
+                  name="clientId"
+                  required
+                  maxLength={200}
+                  aria-label={`${mailName} OAuth client ID`}
+                  placeholder={isOutlook ? 'Microsoft Entra client ID' : 'Google Cloud client ID'}
+                />
+                <button className="soft-button" type="submit">
+                  Save client ID
+                </button>
+              </form>
             )}
-            {gmail.connected && gmail.messages.length === 0 && !gmail.loading && (
+            {mail.connected && mail.messages.length === 0 && !mail.loading && (
               <p className="mail-hint">Your inbox is clear.</p>
             )}
             <div className="mail-list" aria-label="Recent inbox messages">
-              {gmail.messages.slice(0, 3).map((message) => (
+              {mail.messages.slice(0, 3).map((message) => (
                 <button
                   key={message.id}
                   className="mail-message"
-                  onClick={() => window.hub.gmailOpen(message.id)}
+                  onClick={() => call(() => mailAction('Open', message.id))}
                 >
                   <span className="mail-sender">{message.from || 'Unknown sender'}</span>
                   <strong>{message.subject}</strong>

@@ -14,6 +14,14 @@ const cleanText = (value, limit = 300) =>
 
 class GmailBridge {
   constructor({ clientId, file, safeStorage, openExternal, onChange = () => {} }) {
+    this.oauth = {
+      name: 'Google',
+      authUrl: AUTH_URL,
+      tokenUrl: TOKEN_URL,
+      scope: SCOPE,
+      params: { access_type: 'offline', prompt: 'consent' },
+      loopbackHost: '127.0.0.1',
+    };
     this.clientId = String(clientId || '').trim();
     this.file = file;
     this.safeStorage = safeStorage;
@@ -42,8 +50,11 @@ class GmailBridge {
 
   async initialize() {
     if (!this.clientId || !fs.existsSync(this.file)) return this.state();
-    if (!this.safeStorage.isEncryptionAvailable())
-      return this.publish({ error: 'Windows secure storage is unavailable.' });
+    if (
+      !this.safeStorage.isEncryptionAvailable() ||
+      this.safeStorage.getSelectedStorageBackend?.() === 'basic_text'
+    )
+      return this.publish({ error: 'Secure credential storage is unavailable.' });
     try {
       this.tokens = JSON.parse(this.safeStorage.decryptString(fs.readFileSync(this.file)));
       return await this.refresh();
@@ -53,7 +64,7 @@ class GmailBridge {
         connected: false,
         email: '',
         messages: [],
-        error: 'Reconnect your Google account to continue.',
+        error: `Reconnect your ${this.oauth.name} account to continue.`,
       });
     }
   }
@@ -63,8 +74,12 @@ class GmailBridge {
       throw new Error(
         'Gmail sign-in is not configured yet. The app publisher must finish Google OAuth setup.',
       );
-    if (!this.safeStorage.isEncryptionAvailable())
-      throw new Error('Windows secure storage is unavailable.');
+    if (
+      !this.safeStorage.isEncryptionAvailable() ||
+      this.safeStorage.getSelectedStorageBackend?.() === 'basic_text'
+    )
+      throw new Error('Secure credential storage is unavailable.');
+    if (this.view.loading) return this.state();
     this.publish({ loading: true, error: '' });
     try {
       const result = await this.authorize();
@@ -72,12 +87,14 @@ class GmailBridge {
       if (
         !String(tokens.scope || '')
           .split(' ')
-          .includes(SCOPE)
+          .some(
+            (scope) => scope === this.oauth.scope || scope === this.oauth.scope.split('/').at(-1),
+          )
       )
-        throw new Error('Google did not grant read-only inbox access.');
+        throw new Error(`${this.oauth.name} did not grant read-only inbox access.`);
       if (!tokens.refresh_token)
         throw new Error(
-          'Google did not return an offline access token. Disconnect and sign in again.',
+          `${this.oauth.name} did not return an offline access token. Disconnect and sign in again.`,
         );
       this.tokens = { ...tokens, expires_at: Date.now() + (tokens.expires_in || 3600) * 1000 };
       this.persist();
@@ -85,7 +102,7 @@ class GmailBridge {
     } catch (error) {
       this.publish({
         loading: false,
-        error: cleanText(error.message, 220) || 'Google sign-in failed.',
+        error: cleanText(error.message, 220) || `${this.oauth.name} sign-in failed.`,
       });
       throw error;
     }
@@ -116,7 +133,7 @@ class GmailBridge {
           response.end(
             '<!doctype html><title>Queueglow sign-in</title><p>Sign-in could not be verified. Return to Queueglow and try again.</p>',
           );
-          finish(new Error('Google sign-in could not be verified.'));
+          finish(new Error(`${this.oauth.name} sign-in could not be verified.`));
           return;
         }
         const denied = callback.searchParams.get('error');
@@ -128,23 +145,25 @@ class GmailBridge {
         response.end(
           '<!doctype html><meta charset="utf-8"><title>Queueglow sign-in</title><p>You can close this tab and return to Queueglow.</p>',
         );
-        if (denied) finish(new Error('Google sign-in was cancelled.'));
+        if (denied) finish(new Error(`${this.oauth.name} sign-in was cancelled.`));
         else if (code) finish(null, { code, redirectUri, verifier });
-        else finish(new Error('Google did not return an authorization code.'));
+        else finish(new Error(`${this.oauth.name} did not return an authorization code.`));
       });
-      const timer = setTimeout(() => finish(new Error('Google sign-in timed out.')), 5 * 60 * 1000);
+      const timer = setTimeout(
+        () => finish(new Error(`${this.oauth.name} sign-in timed out.`)),
+        5 * 60 * 1000,
+      );
       server.once('error', (error) => finish(error));
       server.listen(0, '127.0.0.1', async () => {
         const address = server.address();
-        redirectUri = `http://127.0.0.1:${address.port}`;
-        const authorization = new URL(AUTH_URL);
+        redirectUri = `http://${this.oauth.loopbackHost}:${address.port}`;
+        const authorization = new URL(this.oauth.authUrl);
         authorization.search = new URLSearchParams({
           client_id: this.clientId,
           redirect_uri: redirectUri,
           response_type: 'code',
-          scope: SCOPE,
-          access_type: 'offline',
-          prompt: 'consent',
+          scope: this.oauth.requestScope || this.oauth.scope,
+          ...this.oauth.params,
           state,
           code_challenge: challenge,
           code_challenge_method: 'S256',
@@ -170,7 +189,7 @@ class GmailBridge {
   }
 
   async requestToken(body) {
-    const response = await fetch(TOKEN_URL, {
+    const response = await fetch(this.oauth.tokenUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body,
@@ -178,15 +197,18 @@ class GmailBridge {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok)
-      throw new Error(data.error_description || data.error || 'Google token request failed.');
+      throw new Error(
+        data.error_description || data.error || `${this.oauth.name} token request failed.`,
+      );
     return data;
   }
 
   async accessToken() {
-    if (!this.tokens) throw new Error('Connect a Google account first.');
+    if (!this.tokens) throw new Error(`Connect a ${this.oauth.name} account first.`);
     if (this.tokens.access_token && this.tokens.expires_at > Date.now() + 60000)
       return this.tokens.access_token;
-    if (!this.tokens.refresh_token) throw new Error('Reconnect your Google account to continue.');
+    if (!this.tokens.refresh_token)
+      throw new Error(`Reconnect your ${this.oauth.name} account to continue.`);
     const data = await this.requestToken(
       new URLSearchParams({
         client_id: this.clientId,
@@ -296,4 +318,4 @@ class GmailBridge {
   }
 }
 
-module.exports = { GmailBridge, SCOPE };
+module.exports = { GmailBridge, SCOPE, cleanText };
