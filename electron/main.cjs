@@ -285,11 +285,7 @@ function checkPointerExit() {
     return;
   }
   if (targetFolded) {
-    if (
-      store.setting('islandExpansion') === 'hover' &&
-      pointerInsideNotch(point)
-    )
-      resize(false);
+    if (store.setting('islandExpansion') === 'hover' && pointerInsideNotch(point)) resize(false);
     else if (store.setting('islandAutoHide')) {
       if (pointerInsideNotch(point)) outsideSince = 0;
       else if (!outsideSince) outsideSince = Date.now();
@@ -312,7 +308,8 @@ function checkPointerExit() {
     if (store.setting('islandAutoHide')) {
       outsideSince = Date.now();
       setTimeout(() => {
-        if (targetFolded && !pointerInsideNotch(screen.getCursorScreenPoint())) setIslandHidden(true);
+        if (targetFolded && !pointerInsideNotch(screen.getCursorScreenPoint()))
+          setIslandHidden(true);
         outsideSince = 0;
       }, 900);
     }
@@ -698,7 +695,8 @@ function roboCapabilities() {
   const { provider } = roboProviders();
   return {
     provider,
-    screenAttachments: ['codex', 'openai', 'gemini'].includes(provider) && store.setting('roboScreenCapture'),
+    screenAttachments:
+      ['codex', 'openai', 'gemini'].includes(provider) && store.setting('roboScreenCapture'),
   };
 }
 
@@ -1268,4 +1266,3 @@ app.on('window-all-closed', () => {
   store?.close();
   app.quit();
 });
-

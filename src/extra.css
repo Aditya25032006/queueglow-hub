@@ -134,7 +134,7 @@
   gap: 10px;
 }
 .home-cards button {
-  height: 88px;
+  height: 76px;
   padding: 12px;
   border-radius: 22px;
 }
@@ -1657,4 +1657,3 @@ html[data-reduce-motion='true'] .eyes span {
   padding: 6px 11px;
   font-size: 11px;
 }
-

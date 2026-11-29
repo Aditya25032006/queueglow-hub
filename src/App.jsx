@@ -328,6 +328,7 @@ export default function App() {
     const active = document.activeElement;
     return (
       active instanceof HTMLElement &&
+      active.matches(':focus-visible') &&
       Boolean(active.closest('.topbar, .content, .dock, .toast, .menu, .volume-panel'))
     );
   };
@@ -428,7 +429,13 @@ export default function App() {
         </div>
       </header>
       {menu && (
-        <div className="menu" role="group" aria-label="App menu" aria-hidden={panelClosing} inert={panelClosing}>
+        <div
+          className="menu"
+          role="group"
+          aria-label="App menu"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           <label className="menu-volume">
             <Volume2 size={17} />
             <input
@@ -1030,7 +1037,12 @@ export default function App() {
         )}
       </main>
       {(error || success) && (
-        <div className={`toast ${error ? 'error' : ''}`} role="status" aria-hidden={panelClosing} inert={panelClosing}>
+        <div
+          className={`toast ${error ? 'error' : ''}`}
+          role="status"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           {error || success}
           <button
             onClick={() => {
@@ -1044,7 +1056,13 @@ export default function App() {
         </div>
       )}
       {volumeOpen && (
-        <div className="volume-panel" role="group" aria-label="Quick controls" aria-hidden={panelClosing} inert={panelClosing}>
+        <div
+          className="volume-panel"
+          role="group"
+          aria-label="Quick controls"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           <div className="quick-title">
             Quick controls{' '}
             <button aria-label="Close quick controls" onClick={() => setVolumeOpen(false)}>
@@ -1697,4 +1715,3 @@ function AgentPage({ state, call, openSettings }) {
     </section>
   );
 }
-
