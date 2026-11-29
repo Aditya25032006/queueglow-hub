@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Connectivity from './Connectivity.jsx';
 import {
   Home,
@@ -195,6 +195,20 @@ export default function App() {
     () => window.hub.onMotion((value) => setState((previous) => ({ ...previous, ...value }))),
     [],
   );
+  useLayoutEffect(() => {
+    if (!state.folded && state.motion !== 'folding') return;
+    const shell = document.querySelector('.shell');
+    const opener = document.querySelector('.island-notch');
+    const active = document.activeElement;
+    if (
+      opener instanceof HTMLButtonElement &&
+      active instanceof HTMLElement &&
+      active !== opener &&
+      shell?.contains(active)
+    ) {
+      opener.focus({ preventScroll: true });
+    }
+  }, [state.folded, state.motion]);
   useEffect(() => {
     if (state.folded || state.motion === 'folding') {
       setMenu(false);
@@ -310,13 +324,26 @@ export default function App() {
     if (foldTimer.current) clearTimeout(foldTimer.current);
     foldTimer.current = null;
   };
+  const panelHasFocus = () => {
+    const active = document.activeElement;
+    return (
+      active instanceof HTMLElement &&
+      active.matches(':focus-visible') &&
+      Boolean(active.closest('.topbar, .content, .dock, .toast, .menu, .volume-panel'))
+    );
+  };
   const scheduleFold = () => {
     cancelFold();
-    foldTimer.current = setTimeout(() => call(() => window.hub.fold()), 650);
+    if (panelHasFocus()) return;
+    foldTimer.current = setTimeout(() => {
+      if (panelHasFocus() || document.querySelector('.shell')?.matches(':hover')) return;
+      call(() => window.hub.fold());
+    }, 650);
   };
 
   const currentArtwork = state.systemMedia?.artwork;
   const islandAlpha = 1 - (state.settings?.islandTransparency || 0) / 100;
+  const panelClosing = state.folded || state.motion === 'folding';
   return (
     <div
       className={`shell theme-${page} skin-${state.settings?.wallpaperSync ? 'wallpaper' : state.settings?.islandSkin || 'obsidian'} indicator-${state.settings?.restingIndicator || 'eyes'} robo-${state.settings?.roboAppearance || 'cyan'} motion-${state.folded ? 'folded' : state.motion || 'idle'} material-${state.settings?.islandMaterial || 'black'} performance-${state.settings?.performanceMode || 'automatic'} ${state.settings?.animationSpeed === 'fast' ? 'speed-fast' : ''} ${state.settings?.appAnimations === false ? 'animations-off' : ''} ${state.settings?.islandMaterial === 'glass' && state.settings?.musicColor && currentArtwork ? 'music-color-on' : ''} ${state.settings?.roboBlinking === false ? 'eyes-still' : ''} ${state.settings?.roboDance && state.systemMedia?.playing ? 'robo-dancing' : ''}`}
@@ -329,10 +356,15 @@ export default function App() {
       }}
       onMouseEnter={cancelFold}
       onMouseLeave={scheduleFold}
+      onFocusCapture={cancelFold}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) scheduleFold();
+      }}
     >
       <button
         className="island-notch"
         aria-label="Open Queueglow"
+        aria-expanded={!state.folded}
         onClick={() => state.folded && call(() => window.hub.expand())}
       >
         <div className="eyes">
@@ -340,7 +372,7 @@ export default function App() {
           <span />
         </div>
       </button>
-      <header className="topbar">
+      <header className="topbar" aria-hidden={panelClosing} inert={panelClosing}>
         <div className="header-left">
           {state.settings?.systemIndicators !== false && (
             <Connectivity
@@ -397,7 +429,13 @@ export default function App() {
         </div>
       </header>
       {menu && (
-        <div className="menu" role="group" aria-label="App menu">
+        <div
+          className="menu"
+          role="group"
+          aria-label="App menu"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           <label className="menu-volume">
             <Volume2 size={17} />
             <input
@@ -460,7 +498,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <main className="content">
+      <main className="content" aria-hidden={panelClosing} inert={panelClosing}>
         {page === 'home' && (
           <HomePage
             now={now}
@@ -999,7 +1037,12 @@ export default function App() {
         )}
       </main>
       {(error || success) && (
-        <div className={`toast ${error ? 'error' : ''}`} role="status">
+        <div
+          className={`toast ${error ? 'error' : ''}`}
+          role="status"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           {error || success}
           <button
             onClick={() => {
@@ -1013,7 +1056,13 @@ export default function App() {
         </div>
       )}
       {volumeOpen && (
-        <div className="volume-panel" role="group" aria-label="Quick controls">
+        <div
+          className="volume-panel"
+          role="group"
+          aria-label="Quick controls"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           <div className="quick-title">
             Quick controls{' '}
             <button aria-label="Close quick controls" onClick={() => setVolumeOpen(false)}>
@@ -1062,7 +1111,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <footer className="dock">
+      <footer className="dock" aria-hidden={panelClosing} inert={panelClosing}>
         <button className="dock-plus" aria-label="All apps" onClick={() => navigate('all')}>
           <Plus />
         </button>
@@ -1666,4 +1715,3 @@ function AgentPage({ state, call, openSettings }) {
     </section>
   );
 }
-

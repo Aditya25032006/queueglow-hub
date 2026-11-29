@@ -188,7 +188,7 @@ textarea:focus-visible {
   font-size: 15px;
 }
 .topcenter {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 3px;
   color: #9db5aa;
   position: absolute;
@@ -564,7 +564,7 @@ textarea:focus-visible {
   max-height: 70px;
   overflow: auto;
   white-space: pre-wrap;
-  font-size: 11px;
+  font-size: 12px;
   background: #ffffff0e;
   padding: 7px;
   border-radius: 8px;
@@ -1064,7 +1064,6 @@ textarea:focus-visible {
     min-width: 37px;
   }
   .dock button.current span {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
-

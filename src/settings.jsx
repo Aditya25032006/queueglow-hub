@@ -355,10 +355,7 @@ function AiSettings({ data, run }) {
         </p>
       </Group>
       <Group title="Optional Gemini key">
-        <Row
-          title="Gemini"
-          description="Use your Google AI Studio API key with Gemini Flash."
-        >
+        <Row title="Gemini" description="Use your Google AI Studio API key with Gemini Flash.">
           <span className={available.gemini ? 'status connected' : 'status'}>
             {available.gemini && <CircleCheck size={14} />}
             {available.gemini ? 'Key saved' : 'Key needed'}
@@ -1069,4 +1066,3 @@ function SettingsApp() {
 }
 
 createRoot(document.getElementById('root')).render(<SettingsApp />);
-

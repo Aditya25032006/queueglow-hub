@@ -259,4 +259,3 @@ class MailBridge {
 }
 
 module.exports = { MailBridge, SCOPE };
-
