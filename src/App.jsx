@@ -364,7 +364,7 @@ export default function App() {
         className="island-notch"
         aria-label="Open Queueglow"
         aria-expanded={!state.folded}
-        onClick={() => state.folded && call(() => window.hub.expand())>
+        onClick={() => state.folded && call(() => window.hub.expand())}
       >
         <div className="eyes">
           <span />
