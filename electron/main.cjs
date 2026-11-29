@@ -553,8 +553,18 @@ function currentSettings() {
   };
 }
 
+function prepareIslandForSettings() {
+  if (!win || win.isDestroyed()) return;
+  resize(true);
+  win.setAlwaysOnTop(false);
+}
+function restoreIslandAfterSettings() {
+  if (!win || win.isDestroyed() || quitting) return;
+  win.setAlwaysOnTop(true, 'screen-saver');
+}
 function openSettingsWindow(section = 'home') {
   if (!SETTINGS_SECTIONS.has(section)) throw new Error('Invalid settings section');
+  prepareIslandForSettings();
   if (settingsWin && !settingsWin.isDestroyed()) {
     const activate = () => {
       if (!settingsWin || settingsWin.isDestroyed()) return;
@@ -593,6 +603,7 @@ function openSettingsWindow(section = 'home') {
   next.webContents.on('will-navigate', (event) => event.preventDefault());
   next.on('closed', () => {
     settingsWin = null;
+    restoreIslandAfterSettings();
   });
   next.once('ready-to-show', () => next.show());
   next

@@ -476,8 +476,8 @@ html[data-eyes-sleep='true'] .eyes span {
   --surface-opacity: var(--shell-alpha, 0.8);
 }
 .shell.material-glass::before {
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
 }
 .shell.performance-light.material-glass::before {
   backdrop-filter: blur(6px);
@@ -488,6 +488,18 @@ html[data-eyes-sleep='true'] .eyes span {
     linear-gradient(145deg, rgba(5, 9, 12, 0.2), rgba(9, 19, 22, 0.08)), var(--cover-art);
   background-size: cover;
   background-position: center;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .shell.material-glass {
+    --surface-opacity: 1;
+  }
+  .shell.material-glass::before {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .shell.material-glass.music-color-on::before {
+    background-image: var(--island-surface);
+  }
 }
 .shell .content {
   position: relative;
@@ -646,7 +658,7 @@ html[data-reduce-motion='true'] .eyes span {
   font-size: 12px;
 }
 .music-info .eyebrow {
-  font-size: 10px;
+  font-size: 12px;
 }
 .transport {
   margin: 5px 0;
@@ -708,7 +720,7 @@ html[data-reduce-motion='true'] .eyes span {
   font-size: 14px;
 }
 .modes-page .mode-card small {
-  font-size: 8px;
+  font-size: 12px;
   line-height: 1;
 }
 .mode-preferences {
@@ -727,7 +739,7 @@ html[data-reduce-motion='true'] .eyes span {
   border: 1px solid #ffffff17;
   border-radius: 9px;
   color: #c8d6d0;
-  font-size: 9px;
+  font-size: 12px;
 }
 .mode-preferences input {
   flex: none;
@@ -735,14 +747,14 @@ html[data-reduce-motion='true'] .eyes span {
 }
 .modes-page .mode-options {
   margin: 1px 0 2px;
-  font-size: 8px;
+  font-size: 12px;
 }
 .modes-page .mode-options .muted {
   line-height: 1.15;
 }
 .modes-page .primary-button {
   padding: 4px 10px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .agent-empty {
   min-height: 0;
@@ -886,7 +898,7 @@ html[data-reduce-motion='true'] .eyes span {
 .music-info > .soft-button {
   flex: 0 0 auto;
   padding: 3px 8px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .album-placeholder {
   height: 100%;
@@ -970,7 +982,7 @@ html[data-reduce-motion='true'] .eyes span {
   height: 15px;
 }
 .list-item small {
-  font-size: 10px;
+  font-size: 12px;
 }
 .paged-items {
   min-height: 0;
@@ -1063,16 +1075,16 @@ html[data-reduce-motion='true'] .eyes span {
   font-size: 11px;
 }
 .agent-connect button {
-  font-size: 10px;
+  font-size: 12px;
   padding: 3px 6px;
 }
 .key-row input {
   padding: 4px 6px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .key-row button {
   padding: 3px 6px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .agenda-layout {
   height: calc(100% - 34px);
@@ -1134,7 +1146,7 @@ html[data-reduce-motion='true'] .eyes span {
 }
 .agenda-form label {
   gap: 4px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .agenda-form label input {
   width: 70%;
@@ -1150,11 +1162,11 @@ html[data-reduce-motion='true'] .eyes span {
 }
 .month-grid .weekday {
   padding: 0;
-  font-size: 9px;
+  font-size: 12px;
 }
 .month-grid button {
   min-height: 17px;
-  font-size: 9px;
+  font-size: 12px;
   border-radius: 4px;
 }
 .month-grid i {
@@ -1162,13 +1174,13 @@ html[data-reduce-motion='true'] .eyes span {
 }
 .view-tabs button {
   padding: 3px 9px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .focus-time {
   line-height: 1;
 }
 .focus-page .eyebrow {
-  font-size: 9px;
+  font-size: 12px;
 }
 .agent-feed {
   min-height: 0;
@@ -1188,7 +1200,7 @@ html[data-reduce-motion='true'] .eyes span {
   gap: 7px;
   min-width: 0;
   color: #dce7e3;
-  font-size: 10px;
+  font-size: 12px;
 }
 .agent-active small {
   margin-left: auto;
@@ -1218,7 +1230,7 @@ html[data-reduce-motion='true'] .eyes span {
   padding: 5px 8px;
   margin-bottom: 5px;
   border-radius: 10px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .permission p {
   margin: 2px 0;
@@ -1309,7 +1321,7 @@ html[data-reduce-motion='true'] .eyes span {
   display: flex;
   justify-content: space-between;
   color: #aebbb6;
-  font-size: 10px;
+  font-size: 12px;
 }
 .focus-duration-bottom {
   display: flex;
@@ -1324,7 +1336,7 @@ html[data-reduce-motion='true'] .eyes span {
   align-items: center;
   gap: 6px;
   color: #aebbb6;
-  font-size: 10px;
+  font-size: 12px;
 }
 .focus-custom-duration input {
   width: 54px;
@@ -1351,7 +1363,7 @@ html[data-reduce-motion='true'] .eyes span {
   border-right: 1px solid #ffffff35;
 }
 .note-editor .eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   color: #c2d0ca;
 }
 .note-editor textarea {
@@ -1533,7 +1545,7 @@ html[data-reduce-motion='true'] .eyes span {
   font-size: 20px;
 }
 .mail-heading .eyebrow {
-  font-size: 9px;
+  font-size: 12px;
 }
 .mail-actions {
   display: flex;
@@ -1542,7 +1554,7 @@ html[data-reduce-motion='true'] .eyes span {
 }
 .mail-actions .soft-button {
   padding: 6px 9px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .mail-hint {
   margin: 0;
@@ -1585,7 +1597,7 @@ html[data-reduce-motion='true'] .eyes span {
   display: flex;
   justify-content: space-between;
   color: #a9bdb1;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
 }
 .all-grid button {
@@ -1606,7 +1618,7 @@ html[data-reduce-motion='true'] .eyes span {
   border-radius: 7px;
   background: #ffffff13;
   color: #e0ecf5;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 /* Match the reference music panel: landscape art and a vertically balanced player. */
