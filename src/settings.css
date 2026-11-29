@@ -1,13 +1,12 @@
 :root {
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-ui);
   color-scheme: dark;
-  color: #f0f6f6;
-  background: #111a20;
-  --panel: #19262c;
-  --line: #2b3c42;
-  --soft: #a3b7bb;
-  --accent: #a2e2ca;
-  --ink: #102d25;
+  color: var(--text);
+  background: var(--bg);
+  --panel: var(--surface);
+  --line: var(--border);
+  --soft: var(--text-muted);
+  --ink: var(--on-accent);
   font-size: 14px;
 }
 
@@ -39,7 +38,7 @@ select:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring, #a7f3d3);
   outline-offset: 3px;
 }
 
@@ -76,7 +75,7 @@ select:focus-visible {
   min-height: 100vh;
   padding: 25px 13px;
   border-right: 1px solid var(--line);
-  background: #142127;
+  background: var(--surface);
 }
 
 .brand {
@@ -115,20 +114,20 @@ nav button {
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
-  color: #c2d0d2;
+  color: var(--text-muted);
   text-align: left;
 }
 nav button:hover {
-  background: #203138;
+  background: var(--surface-raised);
 }
 nav button[aria-current] {
-  border-color: #3d5f53;
-  background: #223e36;
-  color: #c6f5e4;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-raised));
+  color: var(--text);
 }
 main {
   min-width: 0;
-  background: radial-gradient(ellipse at 100% 0%, #182d31 0%, #111a20 58%);
+  background: radial-gradient(ellipse at 100% 0%, var(--surface-raised) 0%, var(--bg) 58%);
 }
 .content {
   width: min(100%, 1320px);
@@ -143,9 +142,13 @@ header {
   flex-direction: column;
   justify-content: center;
   background:
-    radial-gradient(ellipse at 6% 110%, rgba(105, 194, 155, 0.25), transparent 50%),
-    linear-gradient(100deg, #15231f, #142127 56%, #1d2630);
-  border-bottom: 1px solid #30443d;
+    radial-gradient(
+      ellipse at 6% 110%,
+      color-mix(in srgb, var(--accent) 19%, transparent),
+      transparent 50%
+    ),
+    linear-gradient(100deg, var(--surface), var(--bg) 68%, var(--surface-raised));
+  border-bottom: 1px solid var(--border);
 }
 h1 {
   font-size: 35px;
@@ -162,7 +165,7 @@ header p {
 }
 h2 {
   margin-bottom: 8px;
-  color: #d5e2e2;
+  color: var(--text);
   font-size: 13px;
   font-weight: 650;
 }
@@ -223,10 +226,10 @@ fieldset {
   min-width: 0;
   min-height: 33px;
   padding: 5px 9px;
-  border: 1px solid #405258;
+  border: 1px solid var(--border-input);
   border-radius: 7px;
-  background: #111d22;
-  color: #eaf3f4;
+  background: var(--bg);
+  color: var(--text);
 }
 .setting-row select {
   max-width: 50%;
@@ -236,10 +239,10 @@ fieldset {
   min-width: 150px;
   min-height: 34px;
   padding: 6px 10px;
-  border: 1px solid #405258;
+  border: 1px solid var(--border-input);
   border-radius: 7px;
-  background: #111d22;
-  color: #eaf3f4;
+  background: var(--bg);
+  color: var(--text);
 }
 .range-control {
   display: flex;
@@ -293,10 +296,10 @@ fieldset {
 .entry-form button {
   min-height: 33px;
   padding: 5px 11px;
-  border: 1px solid #47615f;
+  border: 1px solid var(--border-input);
   border-radius: 7px;
-  background: #253839;
-  color: #e3f3ed;
+  background: var(--surface-raised);
+  color: var(--text);
   white-space: nowrap;
 }
 .actions button:hover:not(:disabled),
@@ -451,3 +454,4 @@ button.accent {
     gap: 10px;
   }
 }
+

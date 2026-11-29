@@ -120,9 +120,9 @@
   padding-right: 24px;
 }
 .hero-clock {
-  font-size: var(--home-clock-size, clamp(64px, 10.5vw, 84px));
+  font-size: min(var(--home-clock-size, 92px), max(52px, calc(100vh - 228px)));
   line-height: 1;
-  letter-spacing: calc(var(--home-clock-size, 92px) * -0.055);
+  letter-spacing: -0.055em;
   flex: 0 0 auto;
 }
 .home-page {
@@ -130,33 +130,70 @@
   min-height: 0;
 }
 .home-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(48px, 1fr));
   padding-bottom: 2px;
-  gap: 10px;
+  gap: 8px;
 }
 .home-cards button {
-  height: 76px;
-  padding: 12px;
-  border-radius: 22px;
+  height: 48px;
+  min-height: 48px;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 18px;
 }
 .home-cards strong {
-  font-size: 18px;
-  max-width: 170px;
+  min-width: 0;
+  font-size: 15px;
+  max-width: 100%;
 }
 .home-cards small {
-  font-size: 14px;
+  font-size: 12px;
 }
 .home-cards button > span:not(.card-number) {
-  font-size: 17px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .home-cards .card-number {
-  font-size: 31px;
+  flex: 0 0 auto;
+  font-size: 24px;
+  line-height: 1;
 }
 .round-icon {
-  width: 32px;
-  height: 32px;
-  top: 28px;
-  right: 10px;
-  padding: 9px;
+  position: static;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 6px;
+  transform: none;
+}
+.home-cover {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+.home-cards button:first-child,
+.home-cards button:last-child {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.home-cards button:nth-child(2) {
+  padding-right: 10px;
+}
+.home-cards button:nth-child(2) .round-icon {
+  top: auto;
+  right: auto;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
 }
 .theme-codex .content {
   padding-left: 0;
@@ -766,7 +803,7 @@ html[data-reduce-motion='true'] .eyes span {
 .home-cards button:nth-child(2) {
   gap: 8px;
   overflow: hidden;
-  padding-right: 44px;
+  padding-right: 10px;
 }
 .home-cards button:nth-child(2) > span {
   flex: 1 1 auto;
@@ -789,17 +826,20 @@ html[data-reduce-motion='true'] .eyes span {
   font-size: 12px;
 }
 .home-cover {
-  width: 51px;
-  height: 51px;
-  flex-basis: 51px;
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
 }
 .home-cards button:nth-child(2) .round-icon {
   flex: none;
-  right: 8px;
-  top: 30px;
+  position: static;
+  right: auto;
+  top: auto;
   width: 28px;
   height: 28px;
-  padding: 7px;
+  margin-left: auto;
+  padding: 6px;
+  transform: none;
 }
 
 .content > .robo-page,
@@ -1657,3 +1697,4 @@ html[data-reduce-motion='true'] .eyes span {
   padding: 6px 11px;
   font-size: 11px;
 }
+

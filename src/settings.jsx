@@ -18,6 +18,7 @@ import {
   Timer,
   UserRound,
 } from 'lucide-react';
+import './design-tokens.css';
 import './settings.css';
 
 const sections = [
@@ -856,7 +857,7 @@ function Preferences({ section, data, run }) {
           />
           <Range
             label="Home clock size"
-            description="Adjust the large clock independently from the island clock."
+            description="Choose its size; it scales down when island height is limited."
             min={64}
             max={176}
             value={settings.clockHomeSize}
@@ -1066,3 +1067,4 @@ function SettingsApp() {
 }
 
 createRoot(document.getElementById('root')).render(<SettingsApp />);
+
