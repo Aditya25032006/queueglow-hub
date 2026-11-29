@@ -198,7 +198,81 @@ function NameField({ value, change }) {
   );
 }
 
-function Home({ activity, connections, navigate }) {
+function WeatherCityField({ value, change, busy }) {
+  const [draft, setDraft] = useState(value || '');
+  useEffect(() => setDraft(value || ''), [value]);
+  return (
+    <form
+      className="weather-city-field"
+      onSubmit={(event) => {
+        event.preventDefault();
+        change(draft.trim());
+      }}
+    >
+      <input
+        aria-label="Weather location"
+        placeholder="City, e.g. Amsterdam"
+        value={draft}
+        maxLength={80}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button type="submit" disabled={busy || draft.trim() === (value || '')}>
+        Save
+      </button>
+    </form>
+  );
+}
+
+const homeWidgetChoices = [
+  ['jobs', 'Work today'],
+  ['music', 'Now playing'],
+  ['focus', 'Focus timer'],
+  ['mail', 'Unread mail'],
+  ['weather', 'Weather'],
+  ['agenda', 'Next event'],
+];
+
+function HomeWidgetChoices({ settings, run, busy }) {
+  const selected = settings.homeWidgets || ['jobs', 'music', 'focus', 'mail'];
+  return (
+    <Group title="Home widgets">
+      <p className="settings-help">
+        Choose what appears on Home. Weather uses your city with Open-Meteo; your location is sent
+        only to look up the forecast.
+      </p>
+      {homeWidgetChoices.map(([id, label]) => (
+        <Toggle
+          key={id}
+          label={label}
+          value={selected.includes(id)}
+          change={(enabled) =>
+            run(() =>
+              bridge.set(
+                'homeWidgets',
+                enabled ? [...selected, id] : selected.filter((widget) => widget !== id),
+              ),
+            )
+          }
+          disabled={busy || (!selected.includes(id) && selected.length >= 6)}
+        />
+      ))}
+      {selected.includes('weather') && (
+        <Row
+          title="Weather location"
+          description="Enter a city name. Forecasts refresh automatically while Home is open."
+        >
+          <WeatherCityField
+            value={settings.weatherCity}
+            busy={busy}
+            change={(city) => run(() => bridge.set('weatherCity', city))}
+          />
+        </Row>
+      )}
+    </Group>
+  );
+}
+
+function Home({ activity, connections, navigate, settings, run, busy }) {
   const [query, setQuery] = useState('');
   const linked = Object.values(connections).filter((value) => value === 'connected').length;
   const events = activity.events.filter((event) =>
@@ -258,6 +332,7 @@ function Home({ activity, connections, navigate }) {
           </p>
         )}
       </Group>
+      <HomeWidgetChoices settings={settings} run={run} busy={busy} />
     </>
   );
 }
@@ -903,12 +978,6 @@ function Preferences({ section, data, run }) {
           >
             <span className="status">Line sync available</span>
           </Row>
-          <Row
-            title="Weather and calendar cards"
-            description="Weather lookup and calendar feed sync are not connected in this build."
-          >
-            <span className="status">Not connected</span>
-          </Row>
         </Group>
       </>
     );
@@ -928,7 +997,7 @@ function Preferences({ section, data, run }) {
 }
 
 const descriptions = {
-  home: 'Check recent agent activity and open decisions.',
+  home: 'Choose Home widgets and check recent activity.',
   connections: 'Connect the coding agents you use on this PC.',
   ai: 'Manage the account Robo uses to answer questions.',
   apps: 'Choose which apps and shortcuts are visible on the island.',
@@ -1023,7 +1092,10 @@ function SettingsApp() {
 
   let content;
   if (data) {
-    if (section === 'home') content = <Home {...data} navigate={navigate} />;
+    if (section === 'home')
+      content = (
+        <Home {...data} navigate={navigate} settings={data.settings} run={run} busy={busy} />
+      );
     else if (section === 'connections')
       content = <Connections connections={data.connections} run={run} />;
     else if (section === 'ai') content = <AiSettings data={data} run={run} />;
@@ -1088,4 +1160,3 @@ function SettingsApp() {
 }
 
 createRoot(document.getElementById('root')).render(<SettingsApp />);
-

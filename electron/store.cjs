@@ -53,6 +53,8 @@ const SETTING_DEFAULTS = {
   clockStyle: 'digital',
   clockLeadingZero: false,
   showDate: true,
+  weatherCity: '',
+  homeWidgets: ['jobs', 'music', 'focus', 'mail', 'weather', 'agenda'],
   islandExpansion: 'hover',
   restingIndicator: 'eyes',
   roboAppearance: 'cyan',
@@ -173,11 +175,22 @@ class HubStore {
           ? Number.isInteger(value) && value >= 14 && value <= 28
           : key === 'clockHomeSize'
             ? Number.isInteger(value) && value >= 64 && value <= 176
-            : key === 'customAccent' || key === 'clockColor'
-              ? typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
-              : key === 'roboName'
-                ? typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 24
-                : typeof value === 'boolean';
+            : key === 'weatherCity'
+              ? typeof value === 'string' && value.trim().length <= 80
+              : key === 'homeWidgets'
+                ? Array.isArray(value) &&
+                  value.length <= 6 &&
+                  new Set(value).size === value.length &&
+                  value.every((widget) =>
+                    ['jobs', 'music', 'focus', 'mail', 'weather', 'agenda'].includes(widget),
+                  )
+                : key === 'customAccent' || key === 'clockColor'
+                  ? typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+                  : key === 'roboName'
+                    ? typeof value === 'string' &&
+                      value.trim().length > 0 &&
+                      value.trim().length <= 24
+                    : typeof value === 'boolean';
     if (!valid) throw new Error('Invalid setting');
     return this.writeSetting(key, value);
   }

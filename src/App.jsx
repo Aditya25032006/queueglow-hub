@@ -34,6 +34,7 @@ import {
   Clipboard,
   Bell,
   ExternalLink,
+  CloudSun,
   Wifi,
   Bluetooth,
   Battery,
@@ -112,6 +113,7 @@ export default function App() {
     [page, setPage] = useState('home'),
     [menu, setMenu] = useState(false),
     [now, setNow] = useState(new Date());
+  const [weather, setWeather] = useState({ status: 'idle' });
   const [volumeOpen, setVolumeOpen] = useState(false),
     [volumeDraft, setVolumeDraft] = useState(0),
     [brightnessDraft, setBrightnessDraft] = useState(50);
@@ -244,6 +246,69 @@ export default function App() {
     timer = setTimeout(tick, needsSeconds ? 1000 : 60_000 - (current.getTime() % 60_000) + 20);
     return () => clearTimeout(timer);
   }, [state.settings?.clockShowSeconds, Boolean(state.focus)]);
+  const weatherCity = state.settings?.weatherCity?.trim() || '';
+  const showWeather = (state.settings?.homeWidgets || ['jobs', 'music', 'focus', 'mail']).includes(
+    'weather',
+  );
+  useEffect(() => {
+    if (page !== 'home' || !showWeather) return;
+    if (!weatherCity) {
+      setWeather({ status: 'location' });
+      return;
+    }
+    const controller = new AbortController();
+    let timer;
+    let active = true;
+    const load = async () => {
+      setWeather((current) => ({
+        ...current,
+        status: current.temperature == null ? 'loading' : 'ready',
+      }));
+      try {
+        const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+        geoUrl.search = new URLSearchParams({
+          name: weatherCity,
+          count: '1',
+          language: 'en',
+          format: 'json',
+        });
+        const geoResponse = await fetch(geoUrl, { signal: controller.signal });
+        if (!geoResponse.ok) throw new Error('Weather location could not be found');
+        const place = (await geoResponse.json()).results?.[0];
+        if (!place) throw new Error('Weather location could not be found');
+        const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
+        forecastUrl.search = new URLSearchParams({
+          latitude: String(place.latitude),
+          longitude: String(place.longitude),
+          current: 'temperature_2m,weather_code',
+          timezone: 'auto',
+        });
+        const forecastResponse = await fetch(forecastUrl, { signal: controller.signal });
+        if (!forecastResponse.ok) throw new Error('Weather is temporarily unavailable');
+        const forecast = await forecastResponse.json();
+        if (!active) return;
+        setWeather({
+          status: 'ready',
+          temperature: Math.round(forecast.current.temperature_2m),
+          code: forecast.current.weather_code,
+          city: place.name,
+        });
+      } catch (failure) {
+        if (!active || failure.name === 'AbortError') return;
+        setWeather({
+          status: 'error',
+          message: failure.message || 'Weather is temporarily unavailable',
+        });
+      }
+    };
+    load();
+    timer = setInterval(load, 15 * 60 * 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [page, showWeather, weatherCity]);
   useEffect(() => {
     if (state.volume !== null) setVolumeDraft(state.volume);
   }, [state.volume]);
@@ -505,6 +570,7 @@ export default function App() {
             jobsToday={jobsToday}
             state={state}
             remaining={remaining}
+            weather={weather}
             navigate={navigate}
             openUnread={() => window.hub.mailOpenUnread()}
             play={() => {
@@ -1525,7 +1591,29 @@ function AgendaPage({
     </section>
   );
 }
-function HomePage({ now, jobsToday, state, remaining, navigate, openUnread, play }) {
+function HomePage({ now, jobsToday, state, remaining, navigate, openUnread, play, weather }) {
+  const widgets = state.settings?.homeWidgets || ['jobs', 'music', 'focus', 'mail'];
+  const nextEvent = state.agenda
+    .filter((event) => new Date(event.starts_at) >= now)
+    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0];
+  const weatherText = (code) =>
+    code === 0
+      ? 'Clear sky'
+      : [1, 2, 3].includes(code)
+        ? 'Partly cloudy'
+        : [45, 48].includes(code)
+          ? 'Foggy'
+          : code >= 51 && code <= 57
+            ? 'Light drizzle'
+            : code >= 61 && code <= 67
+              ? 'Rain'
+              : code >= 71 && code <= 77
+                ? 'Snow'
+                : code >= 80 && code <= 82
+                  ? 'Showers'
+                  : code >= 95
+                    ? 'Thunderstorm'
+                    : 'Current weather';
   return (
     <section className="home-page">
       <div
@@ -1537,59 +1625,123 @@ function HomePage({ now, jobsToday, state, remaining, navigate, openUnread, play
       >
         {clock(now, state.settings).replace(/\s?(AM|PM)$/i, '')}
       </div>
-      <div className="home-cards">
-        <button onClick={() => navigate('codex')}>
-          <span className="card-number mono">{jobsToday}</span>
-          <span>jobs today</span>
-        </button>
-        <button onClick={play}>
-          {state.systemMedia?.artwork ? (
-            <img
-              className="music-art-image home-cover"
-              src={state.systemMedia.artwork}
-              alt="Current track cover"
-            />
-          ) : (
-            <Music2 size={29} />
-          )}
-          <span className="home-track-copy">
-            <strong>{state.systemMedia?.title || state.audio[0]?.name || 'Music'}</strong>
-            <small>
-              {state.systemMedia
-                ? state.systemMedia.playing
-                  ? `${state.systemMedia.artist || 'Windows media'} · Playing`
-                  : `${state.systemMedia.artist || 'Windows media'} · Paused`
-                : state.audio.length
-                  ? 'Ready to play'
-                  : 'Add your songs'}
-            </small>
-          </span>
-          <Play className="round-icon" size={18} />
-        </button>
-        <button onClick={() => navigate('focus')}>
-          <span className="card-number mono">{fmt(remaining)}</span>
-          <span>{state.focus ? 'Focus in progress' : 'Focus, ready'}</span>
-          <Play className="round-icon" size={18} />
-        </button>
-        <button
-          onClick={() =>
-            state.mail?.connected
-              ? openUnread()
-              : state.mail?.configured
-                ? navigate('mail')
-                : openUnread()
-          }
-        >
-          <span className="card-number mono">
-            {state.mail?.connected ? (state.mail.unread ?? 0) : '↗'}
-          </span>
-          <span>{state.mail?.connected ? 'unread emails' : 'Open Gmail'}</span>
-          {state.mail?.connected ? (
-            <ExternalLink className="round-icon" size={18} />
-          ) : (
-            <Mail className="round-icon" size={18} />
-          )}
-        </button>
+      <div className={`home-cards widget-count-${widgets.length}`}>
+        {widgets.includes('jobs') && (
+          <button
+            key="jobs"
+            className="home-widget home-widget-jobs"
+            onClick={() => navigate('codex')}
+          >
+            <span className="card-number mono">{jobsToday}</span>
+            <span>jobs today</span>
+          </button>
+        )}
+        {widgets.includes('music') && (
+          <button key="music" className="home-widget home-widget-music" onClick={play}>
+            {state.systemMedia?.artwork ? (
+              <img
+                className="music-art-image home-cover"
+                src={state.systemMedia.artwork}
+                alt="Current track cover"
+              />
+            ) : (
+              <Music2 size={29} />
+            )}
+            <span className="home-track-copy">
+              <strong>{state.systemMedia?.title || state.audio[0]?.name || 'Music'}</strong>
+              <small>
+                {state.systemMedia
+                  ? state.systemMedia.playing
+                    ? `${state.systemMedia.artist || 'Windows media'} · Playing`
+                    : `${state.systemMedia.artist || 'Windows media'} · Paused`
+                  : state.audio.length
+                    ? 'Ready to play'
+                    : 'Add your songs'}
+              </small>
+            </span>
+            <Play className="round-icon" size={18} />
+          </button>
+        )}
+        {widgets.includes('focus') && (
+          <button
+            key="focus"
+            className="home-widget home-widget-focus"
+            onClick={() => navigate('focus')}
+          >
+            <span className="card-number mono">{fmt(remaining)}</span>
+            <span>{state.focus ? 'Focus in progress' : 'Focus, ready'}</span>
+            <Play className="round-icon" size={18} />
+          </button>
+        )}
+        {widgets.includes('mail') && (
+          <button
+            key="mail"
+            className="home-widget home-widget-mail"
+            onClick={() =>
+              state.mail?.connected
+                ? openUnread()
+                : state.mail?.configured
+                  ? navigate('mail')
+                  : openUnread()
+            }
+          >
+            <span className="card-number mono">
+              {state.mail?.connected ? (state.mail.unread ?? 0) : '↗'}
+            </span>
+            <span>{state.mail?.connected ? 'unread emails' : 'Open Gmail'}</span>
+            {state.mail?.connected ? (
+              <ExternalLink className="round-icon" size={18} />
+            ) : (
+              <Mail className="round-icon" size={18} />
+            )}
+          </button>
+        )}
+        {widgets.includes('weather') && (
+          <button
+            key="weather"
+            className="home-widget home-widget-weather"
+            onClick={() => window.hub.openSettings('home')}
+          >
+            <CloudSun size={25} aria-hidden="true" />
+            {weather.status === 'ready' ? (
+              <span className="weather-copy">
+                <strong>{weather.temperature}°C</strong>
+                <small>
+                  {weatherText(weather.code)} · {weather.city}
+                </small>
+              </span>
+            ) : (
+              <span className="weather-copy">
+                <strong>{weather.status === 'loading' ? '…' : 'Weather'}</strong>
+                <small>
+                  {weather.status === 'location'
+                    ? 'Set a city in Home settings'
+                    : weather.message || 'Tap to set a city'}
+                </small>
+              </span>
+            )}
+          </button>
+        )}
+        {widgets.includes('agenda') && (
+          <button
+            key="agenda"
+            className="home-widget home-widget-agenda"
+            onClick={() => navigate('agenda')}
+          >
+            <CalendarDays size={25} aria-hidden="true" />
+            <span className="weather-copy">
+              <strong>
+                {nextEvent
+                  ? new Date(nextEvent.starts_at).toLocaleTimeString([], {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })
+                  : 'No events'}
+              </strong>
+              <small>{nextEvent?.title || 'Upcoming schedule'}</small>
+            </span>
+          </button>
+        )}
       </div>
     </section>
   );
