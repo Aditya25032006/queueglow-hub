@@ -46,7 +46,12 @@ const appLabels = {
   agenda: 'Agenda',
   mail: 'Mail',
 };
-const providerNames = { codex: 'Codex', claude: 'Claude Code' };
+const providerNames = {
+  codex: 'Codex',
+  claude: 'Claude Code',
+  openai: 'OpenAI API',
+  gemini: 'Gemini',
+};
 const bridge = window.queueglowSettings;
 
 function Group({ title, children }) {
@@ -313,6 +318,7 @@ function AiSettings({ data, run }) {
             ['codex', 'Codex CLI'],
             ['claude', 'Claude Code CLI'],
             ['openai', 'OpenAI API key'],
+            ['gemini', 'Gemini API key'],
           ]}
         />
         <Row
@@ -344,8 +350,54 @@ function AiSettings({ data, run }) {
           {available.provider
             ? providerNames[available.provider] || 'OpenAI API'
             : 'none available'}
-          . Robo asks only when you submit a question. Screen attachments are available with Codex
-          or OpenAI.
+          . Robo asks only when you submit a question. Screen attachments work with Codex, OpenAI,
+          or Gemini.
+        </p>
+      </Group>
+      <Group title="Optional Gemini key">
+        <Row
+          title="Gemini"
+          description="Use your Google AI Studio API key with Gemini Flash."
+        >
+          <span className={available.gemini ? 'status connected' : 'status'}>
+            {available.gemini && <CircleCheck size={14} />}
+            {available.gemini ? 'Key saved' : 'Key needed'}
+          </span>
+        </Row>
+        <form
+          className="entry-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const key = new FormData(form).get('gemini-api-key');
+            run(() => bridge.roboKey(key, 'gemini')).then((saved) => {
+              if (saved) form.reset();
+            });
+          }}
+        >
+          <label>
+            Gemini API key
+            <input
+              name="gemini-api-key"
+              required
+              type="password"
+              maxLength={300}
+              autoComplete="off"
+              placeholder="Enter API key"
+            />
+          </label>
+          <button className="accent" type="submit">
+            {available.gemini ? 'Replace key' : 'Save key'}
+          </button>
+          {available.gemini && (
+            <button type="button" onClick={() => run(() => bridge.roboDisconnect('gemini'))}>
+              Remove key
+            </button>
+          )}
+        </form>
+        <p className="helper">
+          The key is encrypted on this PC. Robo sends your question and any screen attachment you
+          select directly to Google. API usage follows your Google AI Studio account.
         </p>
       </Group>
       <Group title="Optional OpenAI key">
@@ -757,6 +809,11 @@ function Preferences({ section, data, run }) {
             ['attached', 'Attached to the top edge'],
             ['floating', 'Floating below the edge'],
           ])}
+          {select('islandPosition', 'Horizontal placement', [
+            ['center', 'Center'],
+            ['left', 'Left side'],
+            ['right', 'Right side'],
+          ])}
           {select('islandMaterial', 'Surface', [
             ['black', 'Opaque'],
             ['glass', 'Frosted glass'],
@@ -828,6 +885,11 @@ function Preferences({ section, data, run }) {
           {toggle('showDate', 'Show date', 'Show the weekday and date in the island header.')}
         </Group>
         <Group title="Behavior">
+          {toggle(
+            'islandAutoHide',
+            'Hide when folded',
+            'After the island folds, it fades away. Hover over its edge for a second to bring it back.',
+          )}
           {select('islandExpansion', 'Open the island', [
             ['hover', 'Move pointer over it'],
             ['click', 'Click it'],

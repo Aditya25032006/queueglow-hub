@@ -35,6 +35,8 @@ const SETTING_DEFAULTS = {
   focusGuard: false,
   islandSize: 'standard',
   islandStyle: 'attached',
+  islandPosition: 'center',
+  islandAutoHide: false,
   islandMaterial: 'black',
   islandTransparency: 20,
   musicColor: false,
@@ -72,6 +74,7 @@ const CHOICES = {
   notificationPresentation: ['summary', 'private'],
   islandSize: ['compact', 'standard', 'large'],
   islandStyle: ['attached', 'floating'],
+  islandPosition: ['center', 'left', 'right'],
   islandMaterial: ['black', 'glass'],
   islandSkin: [
     'obsidian',
@@ -93,7 +96,7 @@ const CHOICES = {
   roboSleepAfter: ['30', '60', '120', 'never'],
   animationSpeed: ['fast', 'normal'],
   performanceMode: ['automatic', 'light', 'smooth', 'max'],
-  roboProvider: ['auto', 'codex', 'claude', 'openai'],
+  roboProvider: ['auto', 'codex', 'claude', 'openai', 'gemini'],
 };
 const MAX_TRAY_FILE = 25 * 1024 * 1024;
 

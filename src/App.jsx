@@ -596,17 +596,37 @@ export default function App() {
               id="focus-duration"
               className="focus-ruler"
               type="range"
-              min="0"
-              max="60"
-              step="5"
+              min="1"
+              max="120"
+              step="1"
               value={duration}
               disabled={!!state.focus}
               onChange={(event) => setDuration(Number(event.target.value))}
             />
-            <div className="focus-ruler-labels mono" aria-hidden="true">
-              {[0, 10, 20, 30, 40, 50, 60].map((minute) => (
-                <span key={minute}>{minute}</span>
-              ))}
+            <div className="focus-duration-bottom">
+              <div className="focus-ruler-labels mono" aria-hidden="true">
+                {[1, 30, 60, 90, 120].map((minute) => (
+                  <span key={minute}>{minute}</span>
+                ))}
+              </div>
+              <label className="focus-custom-duration">
+                <span>Minutes</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="120"
+                  step="1"
+                  inputMode="numeric"
+                  value={duration}
+                  disabled={!!state.focus}
+                  aria-label="Custom focus duration in minutes"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === '') return;
+                    setDuration(Math.max(1, Math.min(120, Math.round(Number(value) || 1))));
+                  }}
+                />
+              </label>
             </div>
           </section>
         )}

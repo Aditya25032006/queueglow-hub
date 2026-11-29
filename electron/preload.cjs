@@ -15,8 +15,8 @@ const settings = {
   appVisible: (id, visible) => invoke('settings:appVisible', id, visible),
   hook: (provider, action) => invoke('settings:hook', provider, action),
   login: (enabled) => invoke('settings:login', enabled),
-  roboKey: (key) => invoke('settings:roboKey', key),
-  roboDisconnect: () => invoke('settings:roboDisconnect'),
+  roboKey: (key, provider = 'openai') => invoke('settings:roboKey', key, provider),
+  roboDisconnect: (provider = 'openai') => invoke('settings:roboDisconnect', provider),
   onNavigate: (callback) => subscribe('settings:navigate', callback),
   onActivity: (callback) => subscribe('settings:activity', callback),
 };

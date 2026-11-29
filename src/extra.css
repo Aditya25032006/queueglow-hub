@@ -1311,6 +1311,33 @@ html[data-reduce-motion='true'] .eyes span {
   color: #aebbb6;
   font-size: 10px;
 }
+.focus-duration-bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.focus-duration-bottom .focus-ruler-labels {
+  flex: 1;
+}
+.focus-custom-duration {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #aebbb6;
+  font-size: 10px;
+}
+.focus-custom-duration input {
+  width: 54px;
+  height: 27px;
+  padding: 3px 5px;
+  border: 1px solid #ffffff35;
+  border-radius: 7px;
+  background: #111d22;
+  color: #f4f8f6;
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+}
 .note-page {
   display: grid;
   grid-template-columns: 39% 1fr;

@@ -54,7 +54,7 @@ function discoverCli(environment = process.env) {
 
 function chooseProvider(preference, available) {
   if (preference !== 'auto') return available[preference] ? preference : null;
-  return ['codex', 'claude', 'openai'].find((provider) => available[provider]) || null;
+  return ['codex', 'claude', 'openai', 'gemini'].find((provider) => available[provider]) || null;
 }
 
 function cliArguments(provider, { resultFile, imageFile, mcpFile }) {
