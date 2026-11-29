@@ -448,7 +448,7 @@ function AiSettings({ data, run }) {
   );
 }
 
-function Shortcut({ index, shortcut, run }) {
+function Shortcut({ index, shortcut, run, chooseProgram }) {
   const [programPath, setProgramPath] = useState(shortcut?.path || '');
   const [type, setType] = useState(shortcut?.type || 'website');
   return (
@@ -497,11 +497,10 @@ function Shortcut({ index, shortcut, run }) {
           </label>
           <button
             type="button"
-            onClick={() =>
-              run(bridge.pickShortcutProgram).then((selected) => {
-                if (selected) setProgramPath(selected);
-              })
-            }
+            onClick={async () => {
+              const selected = await chooseProgram();
+              if (selected) setProgramPath(selected);
+            }}
           >
             Browse
           </button>
@@ -531,7 +530,7 @@ function Shortcut({ index, shortcut, run }) {
   );
 }
 
-function Apps({ data, run }) {
+function Apps({ data, run, chooseProgram }) {
   return (
     <>
       <Group title="Custom shortcuts">
@@ -544,6 +543,7 @@ function Apps({ data, run }) {
             index={index}
             shortcut={shortcut}
             run={run}
+            chooseProgram={chooseProgram}
           />
         ))}
       </Group>
@@ -981,6 +981,26 @@ function SettingsApp() {
     }
   }
 
+  async function chooseProgram() {
+    if (activeMutation.current) return null;
+    activeMutation.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      return await bridge.pickShortcutProgram();
+    } catch (failure) {
+      setError(
+        String(failure.message || failure)
+          .split('Error: ')
+          .at(-1),
+      );
+      return null;
+    } finally {
+      activeMutation.current = false;
+      setBusy(false);
+    }
+  }
+
   useEffect(() => {
     const refresh = () => {
       if (!activeMutation.current) run(bridge.state);
@@ -1007,7 +1027,8 @@ function SettingsApp() {
     else if (section === 'connections')
       content = <Connections connections={data.connections} run={run} />;
     else if (section === 'ai') content = <AiSettings data={data} run={run} />;
-    else if (section === 'apps') content = <Apps data={data} run={run} />;
+    else if (section === 'apps')
+      content = <Apps data={data} run={run} chooseProgram={chooseProgram} />;
     else content = <Preferences section={section} data={data} run={run} />;
   }
 
