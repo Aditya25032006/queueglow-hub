@@ -1,0 +1,77 @@
+name: Sync upstream Linux AppImage
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 3 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-linux-release
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'Aditya25032006/queueglow-hub'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: linux-build
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Merge latest upstream stable release
+        id: upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=$(gh release view --repo KausthubPulipati/queueglow-hub --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version=${tag#v}
+          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Linux AppImage $version already published."
+            exit 0
+          fi
+          git fetch --no-tags https://github.com/KausthubPulipati/queueglow-hub.git "refs/tags/$tag"
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            merge --no-edit FETCH_HEAD
+          test "$(node -p "require('./package.json').version")" = "$version"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Verify and package Linux
+        if: steps.upstream.outputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ steps.upstream.outputs.version }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+          npm run build
+          npx electron-builder --config scripts/electron-builder.config.cjs --linux AppImage --x64 --publish never
+          metadata=release/installer/latest-linux.yml
+          asset=$(sed -n 's/^path: //p' "$metadata")
+          [[ "$asset" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*\.AppImage$ ]]
+          shopt -s nullglob
+          images=(release/installer/*.AppImage)
+          test "${#images[@]}" -eq 1
+          digest=$(openssl dgst -sha512 -binary "${images[0]}" | openssl base64 -A)
+          test "$digest" = "$(sed -n 's/^sha512: //p' "$metadata")"
+          mkdir linux-release
+          cp "${images[0]}" "linux-release/$asset"
+          cp "$metadata" linux-release/
+      - name: Publish verified Linux update
+        if: steps.upstream.outputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ steps.upstream.outputs.version }}
+        run: |
+          set -euo pipefail
+          git push origin HEAD:refs/heads/linux-build
+          gh release create "$VERSION" linux-release/* --repo "$GITHUB_REPOSITORY" \
+            --target "$(git rev-parse HEAD)" --title "Queueglow Hub $VERSION for Linux" \
+            --notes "Linux AppImage built from upstream release v$VERSION." --latest
