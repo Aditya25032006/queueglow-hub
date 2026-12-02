@@ -52,9 +52,11 @@ function updateLinuxApplicationEntry(previous, destination) {
   if (!fs.existsSync(entry)) return;
   const original = desktopExec(previous);
   const lines = fs.readFileSync(entry, 'utf8').split('\n');
-  const index = lines.indexOf(original);
+  const index = lines.findIndex(
+    (line) => line === original || line === original + ' --ozone-platform=x11',
+  );
   if (index === -1) return;
-  lines[index] = desktopExec(destination);
+  lines[index] = desktopExec(destination) + lines[index].slice(original.length);
   fs.writeFileSync(entry, lines.join('\n'));
 }
 

@@ -73,7 +73,7 @@ async function waitForBounds(app, width, height) {
       0,
       'opening should not resize the native window',
     );
-    assert.equal(await win.locator('.home-cards button').count(), 3);
+    assert.equal(await win.locator('.home-cards button').count(), 4);
     const eye = await win
       .locator('.island-notch .eyes span')
       .first()
@@ -244,7 +244,7 @@ async function waitForBounds(app, width, height) {
     });
     assert.equal(typeof volume.volume, 'number');
     await win.screenshot({ path: path.join(project, 'screenshot-controls.png') });
-    await win.locator('.shell').dispatchEvent('mouseout', { relatedTarget: null });
+    moveSystemCursor(20, 400);
     await win.waitForFunction(
       () => document.querySelector('.shell')?.classList.contains('motion-folded'),
       null,

@@ -45,34 +45,71 @@ const SETTING_DEFAULTS = {
   globalHotkey: 'Control+Alt+Q',
   focusGuard: false,
   islandSize: 'standard',
+  islandStyle: 'attached',
+  islandPosition: 'center',
+  islandAutoHide: false,
+  islandMaterial: 'black',
+  islandTransparency: 20,
+  musicColor: false,
+  systemIndicators: true,
   islandSkin: 'obsidian',
+  customAccent: '#84e1be',
   wallpaperSync: false,
   clockFormat: '12h',
   clockShowSeconds: false,
   clockSize: 'standard',
+  clockHeaderSize: 17,
+  clockHomeSize: 92,
+  clockColor: '#ffffff',
   clockStyle: 'digital',
   clockLeadingZero: false,
   showDate: true,
+  weatherCity: '',
+  homeWidgets: ['jobs', 'music', 'focus', 'weather', 'agenda'],
   islandExpansion: 'hover',
   restingIndicator: 'eyes',
   roboAppearance: 'cyan',
+  roboName: 'Robo',
+  roboEyeTracking: true,
+  roboBlinking: true,
+  roboDance: false,
+  roboSleepAfter: '30',
   roboScreenCapture: true,
   roboProvider: 'auto',
   lyricsEnabled: false,
+  animationSpeed: 'normal',
+  performanceMode: 'automatic',
+  appAnimations: true,
   customShortcuts: [null, null, null, null],
 };
 const CHOICES = {
   globalHotkey: ['Control+Alt+Q', 'Control+Alt+Space', 'Control+Shift+Q', 'disabled'],
   notificationPresentation: ['summary', 'private'],
   islandSize: ['compact', 'standard', 'large'],
-  islandSkin: ['obsidian', 'slate', 'violet', 'glass', 'mint', 'rose', 'sunset', 'wallpaper'],
+  islandStyle: ['attached', 'floating'],
+  islandPosition: ['center', 'left', 'right'],
+  islandMaterial: ['black', 'glass'],
+  islandSkin: [
+    'obsidian',
+    'slate',
+    'violet',
+    'glass',
+    'mint',
+    'rose',
+    'sunset',
+    'wallpaper',
+    'custom',
+  ],
   clockFormat: ['12h', '24h'],
   clockSize: ['compact', 'standard', 'large'],
   clockStyle: ['digital', 'rounded'],
   islandExpansion: ['hover', 'click'],
   restingIndicator: ['eyes', 'dot', 'none'],
-  roboAppearance: ['cyan', 'violet', 'mint'],
-  roboProvider: ['auto', 'codex', 'claude', 'openai'],
+  roboAppearance: ['cyan', 'violet', 'mint', 'amber', 'rose', 'blue'],
+  roboSleepAfter: ['30', '60', '120', 'never'],
+  animationSpeed: ['fast', 'normal'],
+  performanceMode: ['automatic', 'light', 'smooth', 'max'],
+  roboProvider: ['auto', 'codex', 'claude', 'openai', 'gemini'],
 };
 const MAX_TRAY_FILE = 25 * 1024 * 1024;
 
@@ -126,7 +163,10 @@ class HubStore {
   setting(key) {
     if (!Object.hasOwn(SETTING_DEFAULTS, key)) throw new Error('Unknown setting');
     const row = this.db.prepare('SELECT value_json FROM settings WHERE key=?').get(key);
-    return row ? JSON.parse(row.value_json) : SETTING_DEFAULTS[key];
+    const value = row ? JSON.parse(row.value_json) : SETTING_DEFAULTS[key];
+    return key === 'homeWidgets' && Array.isArray(value)
+      ? value.filter((widget) => widget !== 'mail')
+      : value;
   }
 
   writeSetting(key, value) {
@@ -143,7 +183,28 @@ class HubStore {
       throw new Error('Invalid setting');
     const valid = Object.hasOwn(CHOICES, key)
       ? CHOICES[key].includes(value)
-      : typeof value === 'boolean';
+      : key === 'islandTransparency'
+        ? Number.isInteger(value) && value >= 0 && value <= 70
+        : key === 'clockHeaderSize'
+          ? Number.isInteger(value) && value >= 14 && value <= 28
+          : key === 'clockHomeSize'
+            ? Number.isInteger(value) && value >= 64 && value <= 176
+            : key === 'weatherCity'
+              ? typeof value === 'string' && value.trim().length <= 80
+              : key === 'homeWidgets'
+                ? Array.isArray(value) &&
+                  value.length <= 5 &&
+                  new Set(value).size === value.length &&
+                  value.every((widget) =>
+                    ['jobs', 'music', 'focus', 'weather', 'agenda'].includes(widget),
+                  )
+                : key === 'customAccent' || key === 'clockColor'
+                  ? typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+                  : key === 'roboName'
+                    ? typeof value === 'string' &&
+                      value.trim().length > 0 &&
+                      value.trim().length <= 24
+                    : typeof value === 'boolean';
     if (!valid) throw new Error('Invalid setting');
     return this.writeSetting(key, value);
   }

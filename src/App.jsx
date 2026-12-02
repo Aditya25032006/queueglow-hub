@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Connectivity from './Connectivity.jsx';
 import {
   Home,
@@ -33,6 +33,7 @@ import {
   Clipboard,
   Bell,
   ExternalLink,
+  CloudSun,
   Wifi,
   Bluetooth,
   Battery,
@@ -108,6 +109,7 @@ export default function App() {
     [page, setPage] = useState('home'),
     [menu, setMenu] = useState(false),
     [now, setNow] = useState(new Date());
+  const [weather, setWeather] = useState({ status: 'idle' });
   const [volumeOpen, setVolumeOpen] = useState(false),
     [volumeDraft, setVolumeDraft] = useState(0),
     [brightnessDraft, setBrightnessDraft] = useState(50);
@@ -191,6 +193,20 @@ export default function App() {
     () => window.hub.onMotion((value) => setState((previous) => ({ ...previous, ...value }))),
     [],
   );
+  useLayoutEffect(() => {
+    if (!state.folded && state.motion !== 'folding') return;
+    const shell = document.querySelector('.shell');
+    const opener = document.querySelector('.island-notch');
+    const active = document.activeElement;
+    if (
+      opener instanceof HTMLButtonElement &&
+      active instanceof HTMLElement &&
+      active !== opener &&
+      shell?.contains(active)
+    ) {
+      opener.focus({ preventScroll: true });
+    }
+  }, [state.folded, state.motion]);
   useEffect(() => {
     if (state.folded || state.motion === 'folding') {
       setMenu(false);
@@ -208,12 +224,87 @@ export default function App() {
     [],
   );
   useEffect(() => {
-    document.documentElement.dataset.reduceMotion = String(!!state.settings?.reduceMotion);
-  }, [state.settings?.reduceMotion]);
+    document.documentElement.dataset.reduceMotion = String(
+      !!state.settings?.reduceMotion || state.settings?.appAnimations === false,
+    );
+  }, [state.settings?.reduceMotion, state.settings?.appAnimations]);
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 500);
-    return () => clearInterval(id);
-  }, []);
+    let timer;
+    const tick = () => {
+      const current = new Date();
+      setNow(current);
+      const needsSeconds = state.settings?.clockShowSeconds || Boolean(state.focus);
+      const delay = needsSeconds ? 1000 : 60_000 - (current.getTime() % 60_000) + 20;
+      timer = setTimeout(tick, delay);
+    };
+    const current = new Date();
+    const needsSeconds = state.settings?.clockShowSeconds || Boolean(state.focus);
+    timer = setTimeout(tick, needsSeconds ? 1000 : 60_000 - (current.getTime() % 60_000) + 20);
+    return () => clearTimeout(timer);
+  }, [state.settings?.clockShowSeconds, Boolean(state.focus)]);
+  const weatherCity = state.settings?.weatherCity?.trim() || '';
+  const showWeather = (state.settings?.homeWidgets || ['jobs', 'music', 'focus']).includes(
+    'weather',
+  );
+  useEffect(() => {
+    if (page !== 'home' || !showWeather) return;
+    if (!weatherCity) {
+      setWeather({ status: 'location' });
+      return;
+    }
+    const controller = new AbortController();
+    let timer;
+    let active = true;
+    const load = async () => {
+      setWeather((current) => ({
+        ...current,
+        status: current.temperature == null ? 'loading' : 'ready',
+      }));
+      try {
+        const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+        geoUrl.search = new URLSearchParams({
+          name: weatherCity,
+          count: '1',
+          language: 'en',
+          format: 'json',
+        });
+        const geoResponse = await fetch(geoUrl, { signal: controller.signal });
+        if (!geoResponse.ok) throw new Error('Weather location could not be found');
+        const place = (await geoResponse.json()).results?.[0];
+        if (!place) throw new Error('Weather location could not be found');
+        const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
+        forecastUrl.search = new URLSearchParams({
+          latitude: String(place.latitude),
+          longitude: String(place.longitude),
+          current: 'temperature_2m,weather_code',
+          timezone: 'auto',
+        });
+        const forecastResponse = await fetch(forecastUrl, { signal: controller.signal });
+        if (!forecastResponse.ok) throw new Error('Weather is temporarily unavailable');
+        const forecast = await forecastResponse.json();
+        if (!active) return;
+        setWeather({
+          status: 'ready',
+          temperature: Math.round(forecast.current.temperature_2m),
+          code: forecast.current.weather_code,
+          city: place.name,
+        });
+      } catch (failure) {
+        if (!active || failure.name === 'AbortError') return;
+        setWeather({
+          status: 'error',
+          message: failure.message || 'Weather is temporarily unavailable',
+        });
+      }
+    };
+    load();
+    timer = setInterval(load, 15 * 60 * 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [page, showWeather, weatherCity]);
   useEffect(() => {
     if (state.volume !== null) setVolumeDraft(state.volume);
   }, [state.volume]);
@@ -300,17 +391,42 @@ export default function App() {
     if (foldTimer.current) clearTimeout(foldTimer.current);
     foldTimer.current = null;
   };
+  const panelHasFocus = () => {
+    const active = document.activeElement;
+    return (
+      active instanceof HTMLElement &&
+      active.matches(':focus-visible') &&
+      Boolean(active.closest('.topbar, .content, .dock, .toast, .menu, .volume-panel'))
+    );
+  };
   const scheduleFold = () => {
     cancelFold();
-    foldTimer.current = setTimeout(() => call(() => window.hub.fold()), 650);
+    if (panelHasFocus()) return;
+    foldTimer.current = setTimeout(() => {
+      if (panelHasFocus() || document.querySelector('.shell')?.matches(':hover')) return;
+      call(() => window.hub.fold());
+    }, 650);
   };
 
+  const currentArtwork = state.systemMedia?.artwork;
+  const islandAlpha = 1 - (state.settings?.islandTransparency || 0) / 100;
+  const panelClosing = state.folded || state.motion === 'folding';
   return (
     <div
-      className={`shell theme-${page} skin-${state.settings?.wallpaperSync ? 'wallpaper' : state.settings?.islandSkin || 'obsidian'} indicator-${state.settings?.restingIndicator || 'eyes'} robo-${state.settings?.roboAppearance || 'cyan'} motion-${state.folded ? 'folded' : state.motion || 'idle'}`}
-      style={state.wallpaperColor ? { '--wallpaper-accent': state.wallpaperColor } : undefined}
+      className={`shell theme-${page} skin-${state.settings?.wallpaperSync ? 'wallpaper' : state.settings?.islandSkin || 'obsidian'} indicator-${state.settings?.restingIndicator || 'eyes'} robo-${state.settings?.roboAppearance || 'cyan'} motion-${state.folded ? 'folded' : state.motion || 'idle'} material-${state.settings?.islandMaterial || 'black'} performance-${state.settings?.performanceMode || 'automatic'} ${state.settings?.animationSpeed === 'fast' ? 'speed-fast' : ''} ${state.settings?.appAnimations === false ? 'animations-off' : ''} ${state.settings?.islandMaterial === 'glass' && state.settings?.musicColor && currentArtwork ? 'music-color-on' : ''} ${state.settings?.roboBlinking === false ? 'eyes-still' : ''} ${state.settings?.roboDance && state.systemMedia?.playing ? 'robo-dancing' : ''}`}
+      style={{
+        '--shell-alpha': islandAlpha,
+        '--cover-art': currentArtwork ? `url("${currentArtwork}")` : 'none',
+        '--custom-accent': state.settings?.customAccent || '#84e1be',
+        '--clock-color': state.settings?.clockColor || '#ffffff',
+        ...(state.wallpaperColor ? { '--wallpaper-accent': state.wallpaperColor } : {}),
+      }}
       onMouseEnter={cancelFold}
       onMouseLeave={scheduleFold}
+      onFocusCapture={cancelFold}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) scheduleFold();
+      }}
     >
       <button
         className="island-notch"
@@ -319,6 +435,7 @@ export default function App() {
           if (state.folded && state.settings?.islandExpansion !== 'click')
             call(() => window.hub.expand());
         }}
+        aria-expanded={!state.folded}
         onClick={() => state.folded && call(() => window.hub.expand())}
       >
         <div className="eyes">
@@ -326,18 +443,20 @@ export default function App() {
           <span />
         </div>
       </button>
-      <header className="topbar">
+      <header className="topbar" aria-hidden={panelClosing} inert={panelClosing}>
         <div className="header-left">
-          <Connectivity
-            system={state.system}
-            open={connectivityOpen}
-            setOpen={setConnectivityOpen}
-            dismissOtherPanels={() => {
-              setMenu(false);
-              setVolumeOpen(false);
-            }}
-            call={call}
-          />
+          {state.settings?.systemIndicators !== false && (
+            <Connectivity
+              system={state.system}
+              open={connectivityOpen}
+              setOpen={setConnectivityOpen}
+              dismissOtherPanels={() => {
+                setMenu(false);
+                setVolumeOpen(false);
+              }}
+              call={call}
+            />
+          )}
           {state.settings?.showDate !== false && <span className="date mono">{day(now)}</span>}
         </div>
         <span className="topcenter">QUEUEGLOW</span>
@@ -358,7 +477,13 @@ export default function App() {
                 : `${state.system.batteryPercent}%`}
             </span>
           </button>
-          <span className={`time ${state.settings?.clockStyle === 'rounded' ? '' : 'mono'}`}>
+          <span
+            className={`time ${state.settings?.clockStyle === 'rounded' ? '' : 'mono'}`}
+            style={{
+              fontSize: `${state.settings?.clockHeaderSize || 17}px`,
+              color: 'var(--clock-color)',
+            }}
+          >
             {clock(now, state.settings)}
           </span>
           <button
@@ -375,7 +500,13 @@ export default function App() {
         </div>
       </header>
       {menu && (
-        <div className="menu" role="group" aria-label="App menu">
+        <div
+          className="menu"
+          role="group"
+          aria-label="App menu"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           <label className="menu-volume">
             <Volume2 size={17} />
             <input
@@ -440,13 +571,14 @@ export default function App() {
           </div>
         </div>
       )}
-      <main className="content">
+      <main className="content" aria-hidden={panelClosing} inert={panelClosing}>
         {page === 'home' && (
           <HomePage
             now={now}
             jobsToday={jobsToday}
             state={state}
             remaining={remaining}
+            weather={weather}
             navigate={navigate}
             play={() => {
               navigate('music');
@@ -458,7 +590,7 @@ export default function App() {
         {page === 'robo' && (
           <section className="robo-page">
             <div className="page-title">
-              Robo{' '}
+              {state.settings?.roboName || 'Robo'}{' '}
               <span className="subtle">
                 {state.roboCapabilities?.provider
                   ? `Using ${state.roboCapabilities.provider}`
@@ -531,7 +663,6 @@ export default function App() {
         )}
         {page === 'music' && (
           <MusicPage
-            now={now}
             state={state}
             activeTrack={activeTrack}
             audio={audio}
@@ -576,17 +707,37 @@ export default function App() {
               id="focus-duration"
               className="focus-ruler"
               type="range"
-              min="0"
-              max="60"
-              step="5"
+              min="1"
+              max="120"
+              step="1"
               value={duration}
               disabled={!!state.focus}
               onChange={(event) => setDuration(Number(event.target.value))}
             />
-            <div className="focus-ruler-labels mono" aria-hidden="true">
-              {[0, 10, 20, 30, 40, 50, 60].map((minute) => (
-                <span key={minute}>{minute}</span>
-              ))}
+            <div className="focus-duration-bottom">
+              <div className="focus-ruler-labels mono" aria-hidden="true">
+                {[1, 30, 60, 90, 120].map((minute) => (
+                  <span key={minute}>{minute}</span>
+                ))}
+              </div>
+              <label className="focus-custom-duration">
+                <span>Minutes</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="120"
+                  step="1"
+                  inputMode="numeric"
+                  value={duration}
+                  disabled={!!state.focus}
+                  aria-label="Custom focus duration in minutes"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === '') return;
+                    setDuration(Math.max(1, Math.min(120, Math.round(Number(value) || 1))));
+                  }}
+                />
+              </label>
             </div>
           </section>
         )}
@@ -904,7 +1055,12 @@ export default function App() {
         )}
       </main>
       {(error || success) && (
-        <div className={`toast ${error ? 'error' : ''}`} role="status">
+        <div
+          className={`toast ${error ? 'error' : ''}`}
+          role="status"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           {error || success}
           <button
             onClick={() => {
@@ -918,7 +1074,13 @@ export default function App() {
         </div>
       )}
       {volumeOpen && (
-        <div className="volume-panel" role="group" aria-label="Quick controls">
+        <div
+          className="volume-panel"
+          role="group"
+          aria-label="Quick controls"
+          aria-hidden={panelClosing}
+          inert={panelClosing}
+        >
           <div className="quick-title">
             Quick controls{' '}
             <button aria-label="Close quick controls" onClick={() => setVolumeOpen(false)}>
@@ -967,7 +1129,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <footer className="dock">
+      <footer className="dock" aria-hidden={panelClosing} inert={panelClosing}>
         <button className="dock-plus" aria-label="All apps" onClick={() => navigate('all')}>
           <Plus />
         </button>
@@ -1078,7 +1240,6 @@ function PagedText({ text }) {
   );
 }
 function MusicPage({
-  now,
   state,
   activeTrack,
   audio,
@@ -1091,6 +1252,12 @@ function MusicPage({
   call,
 }) {
   const system = state.systemMedia;
+  const [syncNow, setSyncNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!system?.playing) return undefined;
+    const timer = setInterval(() => setSyncNow(Date.now()), 100);
+    return () => clearInterval(timer);
+  }, [system?.playing]);
   const title = system?.title || activeTrack?.name || 'Your soundtrack starts here';
   const isPlaying = system ? system.playing : playing;
   const position = system
@@ -1099,15 +1266,13 @@ function MusicPage({
         Math.max(
           0,
           (system.position || 0) +
-            (isPlaying && system.sampledAt
-              ? Math.max(0, (now.getTime() - system.sampledAt) / 1000)
-              : 0),
+            (isPlaying && system.sampledAt ? Math.max(0, (syncNow - system.sampledAt) / 1000) : 0),
         ),
       )
     : 0;
   const lyricLines = system?.lyrics?.lines || [];
   const lyric = lyricLines.reduce(
-    (current, line) => (line.at <= position + 0.15 ? line.text : current),
+    (current, line) => (line.at <= position + 0.08 ? line.text : current),
     '',
   );
   const percent = system?.duration ? Math.min(100, (position / system.duration) * 100) : progress;
@@ -1159,7 +1324,7 @@ function MusicPage({
               : 'Add audio files or play music in another app.'}
         </p>
         {lyric && (
-          <p className="music-lyric" aria-label="Current lyric">
+          <p className="music-lyric" aria-label="Current lyric" aria-live="off">
             {lyric}
           </p>
         )}
@@ -1400,48 +1565,134 @@ function AgendaPage({
     </section>
   );
 }
-function HomePage({ now, jobsToday, state, remaining, navigate, play }) {
+function HomePage({ now, jobsToday, state, remaining, navigate, play, weather }) {
+  const widgets = state.settings?.homeWidgets || ['jobs', 'music', 'focus'];
+  const nextEvent = state.agenda
+    .filter((event) => new Date(event.starts_at) >= now)
+    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0];
+  const weatherText = (code) =>
+    code === 0
+      ? 'Clear sky'
+      : [1, 2, 3].includes(code)
+        ? 'Partly cloudy'
+        : [45, 48].includes(code)
+          ? 'Foggy'
+          : code >= 51 && code <= 57
+            ? 'Light drizzle'
+            : code >= 61 && code <= 67
+              ? 'Rain'
+              : code >= 71 && code <= 77
+                ? 'Snow'
+                : code >= 80 && code <= 82
+                  ? 'Showers'
+                  : code >= 95
+                    ? 'Thunderstorm'
+                    : 'Current weather';
   return (
     <section className="home-page">
       <div
         className={`hero-clock ${state.settings?.clockStyle === 'rounded' ? '' : 'mono'} clock-${state.settings?.clockSize || 'standard'}`}
+        style={{
+          '--home-clock-size': `${state.settings?.clockHomeSize || 92}px`,
+          color: 'var(--clock-color)',
+        }}
       >
         {clock(now, state.settings).replace(/\s?(AM|PM)$/i, '')}
       </div>
-      <div className="home-cards">
-        <button onClick={() => navigate('codex')}>
-          <span className="card-number mono">{jobsToday}</span>
-          <span>jobs today</span>
-        </button>
-        <button onClick={play}>
-          {state.systemMedia?.artwork ? (
-            <img
-              className="music-art-image home-cover"
-              src={state.systemMedia.artwork}
-              alt="Current track cover"
-            />
-          ) : (
-            <Music2 size={29} />
-          )}
-          <span className="home-track-copy">
-            <strong>{state.systemMedia?.title || state.audio[0]?.name || 'Music'}</strong>
-            <small>
-              {state.systemMedia
-                ? state.systemMedia.playing
-                  ? `${state.systemMedia.artist || 'System media'} · Playing`
-                  : `${state.systemMedia.artist || 'System media'} · Paused`
-                : state.audio.length
-                  ? 'Ready to play'
-                  : 'Add your songs'}
-            </small>
-          </span>
-          <Play className="round-icon" size={18} />
-        </button>
-        <button onClick={() => navigate('focus')}>
-          <span className="card-number mono">{fmt(remaining)}</span>
-          <span>{state.focus ? 'Focus in progress' : 'Focus, ready'}</span>
-          <Play className="round-icon" size={18} />
-        </button>
+      <div className={`home-cards widget-count-${widgets.length}`}>
+        {widgets.includes('jobs') && (
+          <button
+            key="jobs"
+            className="home-widget home-widget-jobs"
+            onClick={() => navigate('codex')}
+          >
+            <span className="card-number mono">{jobsToday}</span>
+            <span>jobs today</span>
+          </button>
+        )}
+        {widgets.includes('music') && (
+          <button key="music" className="home-widget home-widget-music" onClick={play}>
+            {state.systemMedia?.artwork ? (
+              <img
+                className="music-art-image home-cover"
+                src={state.systemMedia.artwork}
+                alt="Current track cover"
+              />
+            ) : (
+              <Music2 size={29} />
+            )}
+            <span className="home-track-copy">
+              <strong>{state.systemMedia?.title || state.audio[0]?.name || 'Music'}</strong>
+              <small>
+                {state.systemMedia
+                  ? state.systemMedia.playing
+                    ? `${state.systemMedia.artist || 'System media'} · Playing`
+                    : `${state.systemMedia.artist || 'System media'} · Paused`
+                  : state.audio.length
+                    ? 'Ready to play'
+                    : 'Add your songs'}
+              </small>
+            </span>
+            <Play className="round-icon" size={18} />
+          </button>
+        )}
+        {widgets.includes('focus') && (
+          <button
+            key="focus"
+            className="home-widget home-widget-focus"
+            onClick={() => navigate('focus')}
+          >
+            <span className="card-number mono">{fmt(remaining)}</span>
+            <span>{state.focus ? 'Focus in progress' : 'Focus, ready'}</span>
+            <Play className="round-icon" size={18} />
+          </button>
+        )}
+        {widgets.includes('weather') && (
+          <button
+            key="weather"
+            className="home-widget home-widget-weather"
+            onClick={() => window.hub.openSettings('home')}
+          >
+            <CloudSun size={25} aria-hidden="true" />
+            {weather.status === 'ready' ? (
+              <span className="weather-copy">
+                <strong>{weather.temperature}°C</strong>
+                <small>
+                  {weatherText(weather.code)} · {weather.city}
+                </small>
+              </span>
+            ) : (
+              <span className="weather-copy">
+                <strong>{weather.status === 'loading' ? '…' : 'Weather'}</strong>
+                <small>
+                  {weather.status === 'location'
+                    ? 'Set a city in Home settings'
+                    : weather.message || 'Tap to set a city'}
+                </small>
+              </span>
+            )}
+          </button>
+        )}
+        {widgets.includes('agenda') && (
+          <button
+            key="agenda"
+            className="home-widget home-widget-agenda"
+            onClick={() => navigate('agenda')}
+          >
+            <CalendarDays size={25} aria-hidden="true" />
+            <span className="weather-copy">
+              <strong>
+                {nextEvent
+                  ? new Date(nextEvent.starts_at).toLocaleTimeString([], {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })
+                  : 'No events'}
+              </strong>
+              <small>{nextEvent?.title || 'Upcoming schedule'}</small>
+            </span>
+          </button>
+        )}
       </div>
     </section>
   );

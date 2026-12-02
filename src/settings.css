@@ -1,13 +1,12 @@
 :root {
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-ui);
   color-scheme: dark;
-  color: #f0f6f6;
-  background: #111a20;
-  --panel: #19262c;
-  --line: #2b3c42;
-  --soft: #a3b7bb;
-  --accent: #a2e2ca;
-  --ink: #102d25;
+  color: var(--text);
+  background: var(--bg);
+  --panel: var(--surface);
+  --line: var(--border);
+  --soft: var(--text-muted);
+  --ink: var(--on-accent);
   font-size: 14px;
 }
 
@@ -39,14 +38,34 @@ select:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring, #a7f3d3);
   outline-offset: 3px;
 }
 
 .settings-shell {
   display: grid;
-  grid-template-columns: 202px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
+}
+
+.color-row input[type='color'] {
+  width: 52px;
+  height: 38px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #17191d;
+}
+
+.activity-search {
+  width: min(100%, 330px);
+  margin: 0 0 12px auto;
+  display: block;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: inherit;
+  background: #17191d;
 }
 
 .sidebar {
@@ -56,7 +75,7 @@ select:focus-visible {
   min-height: 100vh;
   padding: 25px 13px;
   border-right: 1px solid var(--line);
-  background: #142127;
+  background: var(--surface);
 }
 
 .brand {
@@ -95,28 +114,41 @@ nav button {
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
-  color: #c2d0d2;
+  color: var(--text-muted);
   text-align: left;
 }
 nav button:hover {
-  background: #203138;
+  background: var(--surface-raised);
 }
 nav button[aria-current] {
-  border-color: #3d5f53;
-  background: #223e36;
-  color: #c6f5e4;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-raised));
+  color: var(--text);
 }
 main {
   min-width: 0;
-  background: radial-gradient(ellipse at 100% 0%, #182d31 0%, #111a20 58%);
+  background: radial-gradient(ellipse at 100% 0%, var(--surface-raised) 0%, var(--bg) 58%);
 }
 .content {
-  width: min(100%, 800px);
+  width: min(100%, 1320px);
   margin: auto;
   padding: 37px 40px 45px;
 }
 header {
-  margin-bottom: 26px;
+  min-height: 112px;
+  margin: -37px -40px 26px;
+  padding: 24px 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background:
+    radial-gradient(
+      ellipse at 6% 110%,
+      color-mix(in srgb, var(--accent) 19%, transparent),
+      transparent 50%
+    ),
+    linear-gradient(100deg, var(--surface), var(--bg) 68%, var(--surface-raised));
+  border-bottom: 1px solid var(--border);
 }
 h1 {
   font-size: 35px;
@@ -133,7 +165,7 @@ header p {
 }
 h2 {
   margin-bottom: 8px;
-  color: #d5e2e2;
+  color: var(--text);
   font-size: 13px;
   font-weight: 650;
 }
@@ -194,13 +226,39 @@ fieldset {
   min-width: 0;
   min-height: 33px;
   padding: 5px 9px;
-  border: 1px solid #405258;
+  border: 1px solid var(--border-input);
   border-radius: 7px;
-  background: #111d22;
-  color: #eaf3f4;
+  background: var(--bg);
+  color: var(--text);
 }
 .setting-row select {
   max-width: 50%;
+}
+.inline-input {
+  width: min(42%, 260px);
+  min-width: 150px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+}
+.range-control {
+  display: flex;
+  flex: 0 1 300px;
+  align-items: center;
+  gap: 12px;
+}
+.range-control input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.range-control output {
+  min-width: 42px;
+  color: var(--soft);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .entry-form {
   flex-wrap: wrap;
@@ -238,10 +296,10 @@ fieldset {
 .entry-form button {
   min-height: 33px;
   padding: 5px 11px;
-  border: 1px solid #47615f;
+  border: 1px solid var(--border-input);
   border-radius: 7px;
-  background: #253839;
-  color: #e3f3ed;
+  background: var(--surface-raised);
+  color: var(--text);
   white-space: nowrap;
 }
 .actions button:hover:not(:disabled),
@@ -378,6 +436,34 @@ button.accent {
   color: #ffddd3;
 }
 
+.settings-help {
+  padding: 14px 16px;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.weather-city-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.weather-city-field input {
+  width: min(230px, 30vw);
+  min-width: 130px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #17191d;
+  color: var(--text);
+}
+.weather-city-field button {
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+}
+
 @media (max-width: 735px) {
   .settings-shell {
     grid-template-columns: 166px minmax(0, 1fr);
@@ -386,6 +472,10 @@ button.accent {
     padding-inline: 9px;
   }
   .content {
+    padding-inline: 22px;
+  }
+  .content > header {
+    margin-inline: -22px;
     padding-inline: 22px;
   }
   .setting-row {

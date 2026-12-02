@@ -21,9 +21,6 @@ Queueglow stays out of the taskbar and is controlled from the tray menu.
 - Windows media artwork and playback controls
 - Local audio fallback and optional synced lyrics
 
-**Mail**
-
-
 **Productivity**
 
 - Local notes, agenda, file tray, and optional clipboard history
@@ -56,12 +53,13 @@ Existing portable-folder users need to run the installer once to switch to the i
 
 Queueglow has no telemetry. Local data lives in `%LOCALAPPDATA%\Queueglow`.
 
-| Feature           | Default         | What leaves your PC                                                                                             |
-| ----------------- | --------------- | --------------------------------------------------------------------------------------------------------------- |
-| Clipboard history | Off             | Nothing                                                                                                         |
-| Online lyrics     | Off             | Track title and artist go to [LRCLIB](https://lrclib.net/docs) once enabled; results are cached for the session |
-| Robo              | Only on submit  | Your question goes to the selected provider. An explicitly attached screen or window image is sent with it      |
-| OpenAI API key    | Optional        | Stored with Windows encryption                                                                                  |
+
+| Feature           | Default        | What leaves your PC                                                                                             |
+| ----------------- | -------------- | --------------------------------------------------------------------------------------------------------------- |
+| Clipboard history | Off            | Nothing                                                                                                         |
+| Online lyrics     | Off            | Track title and artist go to [LRCLIB](https://lrclib.net/docs) once enabled; results are cached for the session |
+| Robo              | Only on submit | Your question goes to the selected provider. An explicitly attached screen or window image is sent with it      |
+| OpenAI API key    | Optional       | Stored with Windows encryption                                                                                  |
 
 ## Build from source
 

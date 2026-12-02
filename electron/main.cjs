@@ -45,6 +45,7 @@ const root =
   process.env.QUEUEGLOW_HOME ||
   path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'Queueglow');
 const ipcRoot = path.join(root, 'ipc');
+
 let store,
   win,
   settingsWin,
@@ -58,8 +59,11 @@ let store,
   audio = [];
 let hoverArmed = false,
   outsideSince = 0,
+  islandHidden = false,
+  revealHoverSince = 0,
   quitting = false;
 let motionTimer = null,
+  presenceTimer = null,
   lastPresence = '',
   lastPresenceAt = 0;
 let lastCursorPoint = null,
@@ -131,7 +135,20 @@ function islandInput(fold) {
 function bounds(width, height) {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const area = display.workArea;
-  return { x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height };
+  const offset = store?.setting('islandStyle') === 'floating' ? 14 : 0;
+  const position = store?.setting('islandPosition') || 'center';
+  const x =
+    position === 'left'
+      ? area.x + 24
+      : position === 'right'
+        ? area.x + area.width - width - 24
+        : area.x + (area.width - width) / 2;
+  return {
+    x: Math.round(x),
+    y: area.y + offset,
+    width,
+    height,
+  };
 }
 function emit(extra = {}) {
   if (win && !win.isDestroyed())
@@ -198,18 +215,37 @@ function resize(fold, snap = false) {
       islandInput(false);
     }
     emitMotion();
-    motionTimer = setTimeout(() => {
-      motionTimer = null;
-      if (!win || win.isDestroyed()) return;
-      if (fold) {
-        islandInput(true);
-      }
-      folded = fold;
-      motion = 'idle';
-      emitMotion();
-    }, DURATION_MS);
+    motionTimer = setTimeout(
+      () => {
+        motionTimer = null;
+        if (!win || win.isDestroyed()) return;
+        if (fold) {
+          islandInput(true);
+        }
+        folded = fold;
+        motion = 'idle';
+        emitMotion();
+      },
+      store?.setting('animationSpeed') === 'fast' ? 460 : DURATION_MS,
+    );
   }
   return { folded: fold, width: size.width, height: size.height };
+}
+function setIslandHidden(hidden) {
+  if (!win || win.isDestroyed()) return;
+  islandHidden = Boolean(hidden);
+  if (islandHidden) {
+    if (shapedNotch) {
+      win.setShape([]);
+      shapedNotch = false;
+    }
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.setOpacity(0);
+    revealHoverSince = 0;
+  } else {
+    win.setOpacity(1);
+    islandInput(targetFolded);
+  }
 }
 function pointerInsideNotch(point) {
   const rect = win.getBounds();
@@ -234,12 +270,24 @@ function pointerInside() {
 }
 function checkPointerExit() {
   if (!win || win.isDestroyed() || motion !== 'idle') return;
+  const point = screen.getCursorScreenPoint();
+  if (islandHidden) {
+    if (pointerInsideNotch(point)) {
+      if (!revealHoverSince) revealHoverSince = Date.now();
+      else if (Date.now() - revealHoverSince >= 1000) setIslandHidden(false);
+    } else revealHoverSince = 0;
+    return;
+  }
   if (targetFolded) {
-    if (
-      store.setting('islandExpansion') === 'hover' &&
-      pointerInsideNotch(screen.getCursorScreenPoint())
-    )
-      resize(false);
+    if (store.setting('islandExpansion') === 'hover' && pointerInsideNotch(point)) resize(false);
+    else if (store.setting('islandAutoHide')) {
+      if (pointerInsideNotch(point)) outsideSince = 0;
+      else if (!outsideSince) outsideSince = Date.now();
+      else if (Date.now() - outsideSince >= 900) {
+        setIslandHidden(true);
+        outsideSince = 0;
+      }
+    }
     return;
   }
   if (pointerInside()) {
@@ -249,7 +297,17 @@ function checkPointerExit() {
   }
   if (!hoverArmed) return;
   if (!outsideSince) outsideSince = Date.now();
-  else if (Date.now() - outsideSince > 650) resize(true);
+  else if (Date.now() - outsideSince > 650) {
+    resize(true);
+    if (store.setting('islandAutoHide')) {
+      outsideSince = Date.now();
+      setTimeout(() => {
+        if (targetFolded && !pointerInsideNotch(screen.getCursorScreenPoint()))
+          setIslandHidden(true);
+        outsideSince = 0;
+      }, 900);
+    }
+  }
 }
 function pollPresence() {
   if (!win || win.isDestroyed()) return;
@@ -258,16 +316,28 @@ function pollPresence() {
     lastCursorPoint = point;
     lastCursorMovementAt = Date.now();
   }
+  const configuredIdle = store.setting('roboSleepAfter');
+  const idleSeconds =
+    configuredIdle === 'never' ? Infinity : Number(configuredIdle) || IDLE_SECONDS;
   const sleeping =
-    powerMonitor.getSystemIdleTime() >= IDLE_SECONDS &&
-    Date.now() - lastCursorMovementAt >= IDLE_SECONDS * 1000;
-  const presence = gaze(point, win.getBounds(), sleeping);
+    powerMonitor.getSystemIdleTime() >= idleSeconds &&
+    Date.now() - lastCursorMovementAt >= idleSeconds * 1000;
+  const presence = store.setting('roboEyeTracking')
+    ? gaze(point, win.getBounds(), sleeping)
+    : { x: 0, y: 0, sleeping };
   const key = JSON.stringify(presence);
   if (key !== lastPresence || Date.now() - lastPresenceAt > 500) {
     win.webContents.send('presence', presence);
     lastPresence = key;
     lastPresenceAt = Date.now();
   }
+}
+
+function updatePresenceTimer() {
+  clearInterval(presenceTimer);
+  const cadence =
+    { automatic: 100, light: 250, smooth: 65, max: 33 }[store.setting('performanceMode')] || 100;
+  presenceTimer = setInterval(pollPresence, cadence);
 }
 
 function agentNotification(event) {
@@ -365,6 +435,7 @@ function openWindow() {
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
+  islandHidden = Boolean(store.setting('islandAutoHide'));
   win.on('close', (event) => {
     if (!quitting) {
       event.preventDefault();
@@ -374,6 +445,7 @@ function openWindow() {
   });
   resetIslandBounds();
   islandInput(true);
+  if (islandHidden) setIslandHidden(true);
   win.setMenuBarVisibility(false);
   win.webContents.on('did-finish-load', () => {
     lastPresence = '';
@@ -400,6 +472,7 @@ function openTray() {
       {
         label: 'Open Queueglow',
         click: () => {
+          setIslandHidden(false);
           win.show();
           resize(false);
         },
@@ -424,6 +497,7 @@ function openTray() {
     ]),
   );
   tray.on('click', () => {
+    setIslandHidden(false);
     win.show();
     resize(false);
   });
@@ -519,8 +593,18 @@ function currentSettings() {
   };
 }
 
+function prepareIslandForSettings() {
+  if (!win || win.isDestroyed()) return;
+  resize(true);
+  win.setAlwaysOnTop(false);
+}
+function restoreIslandAfterSettings() {
+  if (!win || win.isDestroyed() || quitting) return;
+  win.setAlwaysOnTop(true, 'screen-saver');
+}
 function openSettingsWindow(section = 'home') {
   if (!SETTINGS_SECTIONS.has(section)) throw new Error('Invalid settings section');
+  prepareIslandForSettings();
   if (settingsWin && !settingsWin.isDestroyed()) {
     const activate = () => {
       if (!settingsWin || settingsWin.isDestroyed()) return;
@@ -540,10 +624,10 @@ function openSettingsWindow(section = 'home') {
     title: 'Queueglow Settings',
     skipTaskbar: true,
     ...(linuxX11 ? { type: 'utility' } : {}),
-    width: 940,
-    height: 710,
-    minWidth: 620,
-    minHeight: 520,
+    width: 1120,
+    height: 800,
+    minWidth: 760,
+    minHeight: 600,
     show: false,
     backgroundColor: '#111a20',
     autoHideMenuBar: true,
@@ -561,6 +645,7 @@ function openSettingsWindow(section = 'home') {
   next.webContents.on('will-navigate', (event) => event.preventDefault());
   next.on('closed', () => {
     settingsWin = null;
+    restoreIslandAfterSettings();
   });
   next.once('ready-to-show', () => next.show());
   next
@@ -595,8 +680,18 @@ function setHubSetting(key, value) {
     if (value === 'wallpaper') refreshWallpaperColor();
   }
   if (key === 'clipboardEnabled' && value) lastClip = clipboard.readText();
-  if (key === 'islandSize') resetIslandBounds();
-  if ((key === 'islandSize' || key === 'islandExpansion') && targetFolded && motion === 'idle')
+  if (['islandSize', 'islandStyle', 'islandPosition'].includes(key)) resetIslandBounds();
+  if (key === 'islandAutoHide') {
+    if (value) {
+      if (targetFolded) setIslandHidden(true);
+    } else setIslandHidden(false);
+  }
+  if (key === 'performanceMode') updatePresenceTimer();
+  if (
+    ['islandSize', 'islandExpansion', 'islandPosition'].includes(key) &&
+    targetFolded &&
+    motion === 'idle'
+  )
     islandInput(true);
   if (key === 'lyricsEnabled') mediaBridge?.setLyricsEnabled?.(value);
   if (key === 'wallpaperSync') {
@@ -608,11 +703,16 @@ function setHubSetting(key, value) {
   emit();
 }
 
-function saveRoboKey(value) {
+function roboKeyPath(provider = 'openai') {
+  return path.join(root, provider === 'gemini' ? 'robo-gemini-key.bin' : 'robo-key.bin');
+}
+
+function saveRoboKey(value, provider = 'openai') {
+  if (!['openai', 'gemini'].includes(provider)) throw new Error('Unsupported API provider');
   if (typeof value !== 'string' || !value.trim() || value.length > 300)
     throw new Error('Enter an API key up to 300 characters');
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows encryption is unavailable');
-  fs.writeFileSync(path.join(root, 'robo-key.bin'), safeStorage.encryptString(value.trim()));
+  fs.writeFileSync(roboKeyPath(provider), safeStorage.encryptString(value.trim()));
   emit();
 }
 
@@ -622,10 +722,17 @@ function roboProviders(refresh = false) {
     cliCheckedAt = Date.now();
   }
   const hasKey = fs.existsSync(path.join(root, 'robo-key.bin'));
+  const hasGeminiKey = fs.existsSync(roboKeyPath('gemini'));
   return {
     cli: cliPaths,
     hasKey,
-    provider: chooseProvider(store.setting('roboProvider'), { ...cliPaths, openai: hasKey }),
+    openai: hasKey,
+    gemini: hasGeminiKey,
+    provider: chooseProvider(store.setting('roboProvider'), {
+      ...cliPaths,
+      openai: hasKey,
+      gemini: hasGeminiKey,
+    }),
   };
 }
 
@@ -633,7 +740,8 @@ function roboCapabilities() {
   const { provider } = roboProviders();
   return {
     provider,
-    screenAttachments: ['codex', 'openai'].includes(provider) && store.setting('roboScreenCapture'),
+    screenAttachments:
+      ['codex', 'openai', 'gemini'].includes(provider) && store.setting('roboScreenCapture'),
   };
 }
 
@@ -672,8 +780,9 @@ function registerSettings() {
     app.setLoginItemSettings({ openAtLogin, path: process.execPath });
   });
   settings('roboKey', saveRoboKey);
-  settings('roboDisconnect', () => {
-    fs.rmSync(path.join(root, 'robo-key.bin'), { force: true });
+  settings('roboDisconnect', (provider = 'openai') => {
+    if (!['openai', 'gemini'].includes(provider)) throw new Error('Unsupported API provider');
+    fs.rmSync(roboKeyPath(provider), { force: true });
     emit();
   });
   ipcMain.handle('openShortcut', async (_event, index) => {
@@ -704,7 +813,10 @@ function registerGlobalHotkey(accelerator = store.setting('globalHotkey')) {
   }
   if (accelerator === 'disabled') return;
   const toggle = () => {
-    if (win && !win.isDestroyed()) resize(!targetFolded);
+    if (win && !win.isDestroyed()) {
+      setIslandHidden(false);
+      resize(!targetFolded);
+    }
   };
   if (!globalShortcut.register(accelerator, toggle)) {
     if (previous && globalShortcut.register(previous, toggle)) activeGlobalHotkey = previous;
@@ -780,7 +892,10 @@ function register() {
     return true;
   });
   ipcMain.handle('fold', () => resize(true));
-  ipcMain.handle('expand', () => resize(false));
+  ipcMain.handle('expand', () => {
+    setIslandHidden(false);
+    return resize(false);
+  });
   ipcMain.handle('quit', () => app.quit());
   ipcMain.handle('setting', (_e, key, value) => {
     setHubSetting(key, value);
@@ -945,11 +1060,12 @@ function register() {
     if (prompt.length > 2000) throw new Error('Questions can contain up to 2,000 characters');
     if (roboBusy) throw new Error('Robo is already answering a question');
     const { cli, provider } = roboProviders(true);
-    if (!provider) throw new Error('Choose an installed agent or add an OpenAI key in AI & Chat');
+    if (!provider) throw new Error('Choose an installed agent or add an API key in AI & Chat');
     roboBusy = true;
     try {
       const screenshot = await captureRoboImage(captureTarget, provider);
       if (provider === 'openai') return await askRoboOpenAI(prompt.trim(), screenshot);
+      if (provider === 'gemini') return await askRoboGemini(prompt.trim(), screenshot);
       return await askCli(provider, cli[provider], prompt.trim(), screenshot);
     } finally {
       roboBusy = false;
@@ -978,7 +1094,7 @@ function configureUpdater() {
   updateState = {
     supported,
     status: 'idle',
-    manualDownload: linuxAppImage,
+    manualDownload: false,
     version: app.getVersion(),
     message: supported
       ? ''
@@ -986,8 +1102,8 @@ function configureUpdater() {
   };
   if (!supported) return;
 
-  autoUpdater.autoDownload = !linuxAppImage;
-  autoUpdater.autoInstallOnAppQuit = !linuxAppImage;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
   if (linuxAppImage) {
     autoUpdater.on('appimage-filename-updated', (destination) => {
       try {
@@ -1006,11 +1122,9 @@ function configureUpdater() {
     updateState = {
       ...updateState,
       version: info.version,
-      status: linuxAppImage ? 'available' : 'downloading',
+      status: 'downloading',
       percent: 0,
-      message: linuxAppImage
-        ? `Version ${info.version} is available to download.`
-        : `Downloading version ${info.version} in the background.`,
+      message: `Downloading version ${info.version} in the background.`,
     };
     sendUpdateState();
   });
@@ -1038,9 +1152,7 @@ function configureUpdater() {
       status: 'downloaded',
       version: info.version,
       percent: 100,
-      message: linuxAppImage
-        ? `Version ${info.version} is ready. Restart to install it.`
-        : `Version ${info.version} is ready. It will install when you next quit Queueglow.`,
+      message: `Version ${info.version} is ready. It will install when you next quit Queueglow.`,
     };
     sendUpdateState();
   });
@@ -1109,6 +1221,34 @@ async function askRoboOpenAI(prompt, screenshot) {
       .join('\n'),
   );
 }
+
+async function askRoboGemini(prompt, screenshot) {
+  const key = safeStorage.decryptString(fs.readFileSync(roboKeyPath('gemini')));
+  const parts = [{ text: prompt }];
+  if (screenshot)
+    parts.push({ inlineData: { mimeType: 'image/png', data: screenshot.toString('base64') } });
+  const response = await fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',
+    {
+      method: 'POST',
+      headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: { maxOutputTokens: 1500 },
+      }),
+      signal: AbortSignal.timeout(30000),
+    },
+  );
+  if (!response.ok)
+    throw new Error('Gemini could not answer. Check the API key or quota in AI & Chat.');
+  const data = await response.json();
+  const answer = (data.candidates?.[0]?.content?.parts || [])
+    .map((part) => part.text || '')
+    .filter(Boolean)
+    .join('\n');
+  if (!answer) throw new Error('Gemini returned no answer. Try a different question.');
+  return clipAnswer(answer);
+}
 async function lockLinuxInstance() {
   if (process.platform !== 'linux' || !app.isPackaged) return true;
   let locked = app.requestSingleInstanceLock();
@@ -1145,7 +1285,7 @@ app.whenReady().then(async () => {
   openTray();
   if (store.setting('wallpaperSync')) refreshWallpaperColor();
   setInterval(refreshWallpaperColor, 10 * 60 * 1000);
-  if (updateState.supported && !updateState.manualDownload) {
+  if (updateState.supported) {
     setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 12000);
     setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
   }
@@ -1153,7 +1293,7 @@ app.whenReady().then(async () => {
   mediaBridge.setLyricsEnabled?.(store.setting('lyricsEnabled'));
   mediaBridge.start();
   setInterval(checkPointerExit, 100);
-  setInterval(pollPresence, 100);
+  updatePresenceTimer();
   setInterval(pollEvents, 700);
   pollEvents();
   setInterval(() => {

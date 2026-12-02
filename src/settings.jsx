@@ -18,6 +18,7 @@ import {
   Timer,
   UserRound,
 } from 'lucide-react';
+import './design-tokens.css';
 import './settings.css';
 
 const sections = [
@@ -26,7 +27,7 @@ const sections = [
   ['ai', 'AI & Chat', Sparkles],
   ['apps', 'Apps', LayoutGrid],
   ['robo', 'Robo', Bot],
-  ['wardrobe', 'Wardrobe', Shirt],
+  ['wardrobe', 'Themes', Shirt],
   ['account', 'Account', UserRound],
   ['general', 'General', SlidersHorizontal],
   ['notifications', 'Notifications', Bell],
@@ -45,7 +46,12 @@ const appLabels = {
   note: 'Notes',
   agenda: 'Agenda',
 };
-const providerNames = { codex: 'Codex', claude: 'Claude Code' };
+const providerNames = {
+  codex: 'Codex',
+  claude: 'Claude Code',
+  openai: 'OpenAI API',
+  gemini: 'Gemini',
+};
 const bridge = window.queueglowSettings;
 
 function Group({ title, children }) {
@@ -123,8 +129,155 @@ function Select({ label, description, value, change, options, disabled }) {
   );
 }
 
-function Home({ activity, connections, navigate }) {
+function Range({ label, description, value, change, min = 0, max = 100, suffix = '%', disabled }) {
+  const id = useId();
+  return (
+    <label className="setting-row range-row" htmlFor={id}>
+      <span>
+        <strong>{label}</strong>
+        {description && <span className="row-description">{description}</span>}
+      </span>
+      <span className="range-control">
+        <input
+          id={id}
+          type="range"
+          min={min}
+          max={max}
+          value={value}
+          onChange={(event) => change(Number(event.target.value))}
+          disabled={disabled}
+        />
+        <output htmlFor={id}>
+          {value}
+          {suffix}
+        </output>
+      </span>
+    </label>
+  );
+}
+
+function ColorField({ label, description, value, change }) {
+  const id = useId();
+  return (
+    <label className="setting-row color-row" htmlFor={id}>
+      <span>
+        <strong>{label}</strong>
+        {description && <span className="row-description">{description}</span>}
+      </span>
+      <input
+        id={id}
+        type="color"
+        value={value}
+        onChange={(event) => change(event.target.value)}
+        aria-label={label}
+      />
+    </label>
+  );
+}
+
+function NameField({ value, change }) {
+  const [draft, setDraft] = useState(value || 'Robo');
+  useEffect(() => setDraft(value || 'Robo'), [value]);
+  return (
+    <label className="setting-row">
+      <span>
+        <strong>Companion name</strong>
+        <span className="row-description">Shown on the assistant page.</span>
+      </span>
+      <input
+        className="inline-input"
+        value={draft}
+        maxLength={24}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => change(draft.trim() || 'Robo')}
+        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+        aria-label="Companion name"
+      />
+    </label>
+  );
+}
+
+function WeatherCityField({ value, change, busy }) {
+  const [draft, setDraft] = useState(value || '');
+  useEffect(() => setDraft(value || ''), [value]);
+  return (
+    <form
+      className="weather-city-field"
+      onSubmit={(event) => {
+        event.preventDefault();
+        change(draft.trim());
+      }}
+    >
+      <input
+        aria-label="Weather location"
+        placeholder="City, e.g. Amsterdam"
+        value={draft}
+        maxLength={80}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button type="submit" disabled={busy || draft.trim() === (value || '')}>
+        Save
+      </button>
+    </form>
+  );
+}
+
+const homeWidgetChoices = [
+  ['jobs', 'Work today'],
+  ['music', 'Now playing'],
+  ['focus', 'Focus timer'],
+  ['weather', 'Weather'],
+  ['agenda', 'Next event'],
+];
+
+function HomeWidgetChoices({ settings, run, busy }) {
+  const selected = settings.homeWidgets || ['jobs', 'music', 'focus'];
+  return (
+    <Group title="Home widgets">
+      <p className="settings-help">
+        Choose what appears on Home. Weather uses your city with Open-Meteo; your location is sent
+        only to look up the forecast.
+      </p>
+      {homeWidgetChoices.map(([id, label]) => (
+        <Toggle
+          key={id}
+          label={label}
+          value={selected.includes(id)}
+          change={(enabled) =>
+            run(() =>
+              bridge.set(
+                'homeWidgets',
+                enabled ? [...selected, id] : selected.filter((widget) => widget !== id),
+              ),
+            )
+          }
+          disabled={busy || (!selected.includes(id) && selected.length >= 6)}
+        />
+      ))}
+      {selected.includes('weather') && (
+        <Row
+          title="Weather location"
+          description="Enter a city name. Forecasts refresh automatically while Home is open."
+        >
+          <WeatherCityField
+            value={settings.weatherCity}
+            busy={busy}
+            change={(city) => run(() => bridge.set('weatherCity', city))}
+          />
+        </Row>
+      )}
+    </Group>
+  );
+}
+
+function Home({ activity, connections, navigate, settings, run, busy }) {
+  const [query, setQuery] = useState('');
   const linked = Object.values(connections).filter((value) => value === 'connected').length;
+  const events = activity.events.filter((event) =>
+    `${providerNames[event.provider] || 'Queueglow'} ${event.summary}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
   return (
     <>
       <div className="summary-grid">
@@ -145,8 +298,16 @@ function Home({ activity, connections, navigate }) {
         </div>
       </div>
       <Group title="Recent activity">
-        {activity.events.length ? (
-          activity.events.map((event) => (
+        <input
+          className="activity-search"
+          type="search"
+          aria-label="Search recent activity"
+          placeholder="Search your activity"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {events.length ? (
+          events.map((event) => (
             <div className="activity-row" key={event.id}>
               <span className={'activity-mark ' + event.kind} />
               <div>
@@ -162,9 +323,14 @@ function Home({ activity, connections, navigate }) {
             </div>
           ))
         ) : (
-          <p className="empty">Activity will appear here after an agent sends its first event.</p>
+          <p className="empty">
+            {query
+              ? 'No activity matches your search.'
+              : 'Activity will appear here after an agent sends its first event.'}
+          </p>
         )}
       </Group>
+      <HomeWidgetChoices settings={settings} run={run} busy={busy} />
     </>
   );
 }
@@ -240,6 +406,7 @@ function AiSettings({ data, run }) {
             ['codex', 'Codex CLI'],
             ['claude', 'Claude Code CLI'],
             ['openai', 'OpenAI API key'],
+            ['gemini', 'Gemini API key'],
           ]}
         />
         <Row
@@ -271,8 +438,51 @@ function AiSettings({ data, run }) {
           {available.provider
             ? providerNames[available.provider] || 'OpenAI API'
             : 'none available'}
-          . Robo asks only when you submit a question. Screen attachments are available with Codex
-          or OpenAI.
+          . Robo asks only when you submit a question. Screen attachments work with Codex, OpenAI,
+          or Gemini.
+        </p>
+      </Group>
+      <Group title="Optional Gemini key">
+        <Row title="Gemini" description="Use your Google AI Studio API key with Gemini Flash.">
+          <span className={available.gemini ? 'status connected' : 'status'}>
+            {available.gemini && <CircleCheck size={14} />}
+            {available.gemini ? 'Key saved' : 'Key needed'}
+          </span>
+        </Row>
+        <form
+          className="entry-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const key = new FormData(form).get('gemini-api-key');
+            run(() => bridge.roboKey(key, 'gemini')).then((saved) => {
+              if (saved) form.reset();
+            });
+          }}
+        >
+          <label>
+            Gemini API key
+            <input
+              name="gemini-api-key"
+              required
+              type="password"
+              maxLength={300}
+              autoComplete="off"
+              placeholder="Enter API key"
+            />
+          </label>
+          <button className="accent" type="submit">
+            {available.gemini ? 'Replace key' : 'Save key'}
+          </button>
+          {available.gemini && (
+            <button type="button" onClick={() => run(() => bridge.roboDisconnect('gemini'))}>
+              Remove key
+            </button>
+          )}
+        </form>
+        <p className="helper">
+          The key is encrypted on this PC. Robo sends your question and any screen attachment you
+          select directly to Google. API usage follows your Google AI Studio account.
         </p>
       </Group>
       <Group title="Optional OpenAI key">
@@ -325,7 +535,7 @@ function AiSettings({ data, run }) {
   );
 }
 
-function Shortcut({ index, shortcut, run }) {
+function Shortcut({ index, shortcut, run, chooseProgram }) {
   const [programPath, setProgramPath] = useState(shortcut?.path || '');
   const [type, setType] = useState(shortcut?.type || 'website');
   return (
@@ -374,11 +584,10 @@ function Shortcut({ index, shortcut, run }) {
           </label>
           <button
             type="button"
-            onClick={() =>
-              run(bridge.pickShortcutProgram).then((selected) => {
-                if (selected) setProgramPath(selected);
-              })
-            }
+            onClick={async () => {
+              const selected = await chooseProgram();
+              if (selected) setProgramPath(selected);
+            }}
           >
             Browse
           </button>
@@ -408,7 +617,7 @@ function Shortcut({ index, shortcut, run }) {
   );
 }
 
-function Apps({ data, run }) {
+function Apps({ data, run, chooseProgram }) {
   return (
     <>
       <Group title="Custom shortcuts">
@@ -421,6 +630,7 @@ function Apps({ data, run }) {
             index={index}
             shortcut={shortcut}
             run={run}
+            chooseProgram={chooseProgram}
           />
         ))}
       </Group>
@@ -466,11 +676,39 @@ function Preferences({ section, data, run }) {
   if (section === 'robo')
     return (
       <>
+        <Group title="Identity">
+          <NameField
+            value={settings.roboName}
+            change={(value) => run(() => bridge.set('roboName', value))}
+          />
+        </Group>
         <Group title="Appearance">
           {select('roboAppearance', 'Accent color', [
             ['cyan', 'Cyan'],
             ['violet', 'Violet'],
             ['mint', 'Mint'],
+            ['amber', 'Amber'],
+            ['rose', 'Rose'],
+            ['blue', 'Blue'],
+          ])}
+        </Group>
+        <Group title="Behavior">
+          {toggle(
+            'roboEyeTracking',
+            'Follow nearby pointer',
+            'Let the eyes glance toward your cursor.',
+          )}
+          {toggle(
+            'roboBlinking',
+            'Natural blinking',
+            'Use a subtle periodic blink while Queueglow is open.',
+          )}
+          {toggle('roboDance', 'React to music', 'Add a small motion while music is playing.')}
+          {select('roboSleepAfter', 'Rest after inactivity', [
+            ['30', '30 seconds'],
+            ['60', '1 minute'],
+            ['120', '2 minutes'],
+            ['never', 'Stay awake'],
           ])}
         </Group>
         <Group title="Screen context">
@@ -485,6 +723,28 @@ function Preferences({ section, data, run }) {
   if (section === 'general')
     return (
       <>
+        <Group title="Motion and performance">
+          {select('animationSpeed', 'Island transition', [
+            ['fast', 'Fast'],
+            ['normal', 'Normal'],
+          ])}
+          {select(
+            'performanceMode',
+            'Pointer response',
+            [
+              ['automatic', 'Automatic'],
+              ['light', 'Light'],
+              ['smooth', 'Smooth'],
+              ['max', 'Maximum'],
+            ],
+            'Controls how often the island updates Robo’s eye position.',
+          )}
+          {toggle(
+            'appAnimations',
+            'Interface animations',
+            'Reduce motion to make the app feel calmer.',
+          )}
+        </Group>
         <Group title="Desktop">
           <Select
             label="Global island shortcut"
@@ -528,7 +788,7 @@ function Preferences({ section, data, run }) {
   if (section === 'wardrobe')
     return (
       <>
-        <Group title="Island look">
+        <Group title="Island themes">
           {select('islandSkin', 'Island skin', [
             ['obsidian', 'Obsidian'],
             ['slate', 'Slate'],
@@ -538,39 +798,21 @@ function Preferences({ section, data, run }) {
             ['rose', 'Rosewood'],
             ['sunset', 'Sunset'],
             ['wallpaper', 'Wallpaper colors'],
+            ['custom', 'Custom color'],
           ])}
+          {settings.islandSkin === 'custom' && (
+            <ColorField
+              label="Custom island color"
+              description="Tint the island background with a color you choose."
+              value={settings.customAccent}
+              change={(value) => run(() => bridge.set('customAccent', value))}
+            />
+          )}
           {toggle(
             'wallpaperSync',
             'Sync with desktop wallpaper',
             'Sample the current wallpaper locally and tint the island. Refreshes every 10 minutes.',
           )}
-          {select('roboAppearance', 'Robo eyes', [
-            ['cyan', 'Cyan'],
-            ['violet', 'Violet'],
-            ['mint', 'Mint'],
-          ])}
-        </Group>
-        <Group title="Clock">
-          {select('clockFormat', 'Time format', [
-            ['12h', '12-hour'],
-            ['24h', '24-hour'],
-          ])}
-          {select('clockSize', 'Home clock size', [
-            ['compact', 'Compact'],
-            ['standard', 'Standard'],
-            ['large', 'Large'],
-          ])}
-          {select('clockStyle', 'Clock typography', [
-            ['digital', 'Digital mono'],
-            ['rounded', 'Rounded'],
-          ])}
-          {toggle('clockLeadingZero', 'Pad the hour', 'Show 09:30 instead of 9:30.')}
-          {toggle(
-            'clockShowSeconds',
-            'Show seconds',
-            'Add seconds to the top clock and home clock.',
-          )}
-          {toggle('showDate', 'Show date', 'Show the weekday and date in the island header.')}
         </Group>
       </>
     );
@@ -580,10 +822,6 @@ function Preferences({ section, data, run }) {
         <Row
           title="Queueglow Hub"
           description={`Independent desktop companion, version ${data.version}.`}
-        />
-        <Row
-          title="Sign-in"
-          description="Google inbox access is optional and read-only. Its token is encrypted and stored on this PC."
         />
         <Row title="License" description="MIT open-source license." />
       </Group>
@@ -648,20 +886,40 @@ function Preferences({ section, data, run }) {
             ['standard', 'Standard'],
             ['large', 'Large'],
           ])}
-          {select('islandSkin', 'Skin', [
-            ['obsidian', 'Obsidian'],
-            ['slate', 'Slate'],
-            ['violet', 'Violet'],
-            ['glass', 'Floating glass'],
-            ['mint', 'Mint dusk'],
-            ['rose', 'Rosewood'],
-            ['sunset', 'Sunset'],
-            ['wallpaper', 'Wallpaper colors'],
+          {select('islandStyle', 'Position', [
+            ['attached', 'Attached to the top edge'],
+            ['floating', 'Floating below the edge'],
           ])}
+          {select('islandPosition', 'Horizontal placement', [
+            ['center', 'Center'],
+            ['left', 'Left side'],
+            ['right', 'Right side'],
+          ])}
+          {select('islandMaterial', 'Surface', [
+            ['black', 'Opaque'],
+            ['glass', 'Frosted glass'],
+          ])}
+          <Range
+            label="Transparency"
+            description="0% is solid; higher values reveal more of your desktop."
+            min={0}
+            max={70}
+            value={settings.islandTransparency}
+            change={(value) => run(() => bridge.set('islandTransparency', value))}
+            disabled={settings.islandMaterial !== 'glass'}
+          />
           {toggle(
             'wallpaperSync',
             'Sync colors with wallpaper',
             'Sample your current desktop wallpaper locally and adapt the island tint.',
+            'musicColor',
+            'Tint with current album art',
+            'Use this when the island surface is set to frosted glass.',
+          )}
+          {toggle(
+            'systemIndicators',
+            'Show Wi-Fi and Bluetooth',
+            'Keep the system status shortcut in the top bar.',
           )}
           {select('restingIndicator', 'When folded', [
             ['eyes', 'Eyes'],
@@ -669,7 +927,53 @@ function Preferences({ section, data, run }) {
             ['none', 'No indicator'],
           ])}
         </Group>
+        <Group title="Clock">
+          {select('clockFormat', 'Time format', [
+            ['12h', '12-hour'],
+            ['24h', '24-hour'],
+          ])}
+          <Range
+            label="Island clock size"
+            description="Set the clock size in the top bar."
+            min={14}
+            max={28}
+            value={settings.clockHeaderSize}
+            suffix=" px"
+            change={(value) => run(() => bridge.set('clockHeaderSize', value))}
+          />
+          <Range
+            label="Home clock size"
+            description="Choose its size; it scales down when island height is limited."
+            min={64}
+            max={176}
+            value={settings.clockHomeSize}
+            suffix=" px"
+            change={(value) => run(() => bridge.set('clockHomeSize', value))}
+          />
+          {select('clockStyle', 'Clock typography', [
+            ['digital', 'Digital mono'],
+            ['rounded', 'Rounded'],
+          ])}
+          <ColorField
+            label="Clock color"
+            description="Choose the color for both clocks."
+            value={settings.clockColor}
+            change={(value) => run(() => bridge.set('clockColor', value))}
+          />
+          {toggle('clockLeadingZero', 'Pad the hour', 'Show 09:30 instead of 9:30.')}
+          {toggle(
+            'clockShowSeconds',
+            'Show seconds',
+            'Add seconds to the top clock and home clock.',
+          )}
+          {toggle('showDate', 'Show date', 'Show the weekday and date in the island header.')}
+        </Group>
         <Group title="Behavior">
+          {toggle(
+            'islandAutoHide',
+            'Hide when folded',
+            'After the island folds, it fades away. Hover over its edge for a second to bring it back.',
+          )}
           {select('islandExpansion', 'Open the island', [
             ['hover', 'Move pointer over it'],
             ['click', 'Click it'],
@@ -679,6 +983,12 @@ function Preferences({ section, data, run }) {
             'Synced lyrics',
             'Queueglow sends the current track title and artist to LRCLIB to find synced lyrics.',
           )}
+          <Row
+            title="Word-by-word highlight"
+            description="This lyrics source provides line timestamps, not word timings."
+          >
+            <span className="status">Line sync available</span>
+          </Row>
         </Group>
       </>
     );
@@ -698,12 +1008,12 @@ function Preferences({ section, data, run }) {
 }
 
 const descriptions = {
-  home: 'Check recent agent activity and open decisions.',
+  home: 'Choose Home widgets and check recent activity.',
   connections: 'Connect the coding agents you use on this PC.',
   ai: 'Manage the account Robo uses to answer questions.',
   apps: 'Choose which apps and shortcuts are visible on the island.',
   robo: 'Adjust how Robo looks and handles screen context.',
-  wardrobe: 'Personalize the island colors and Robo eyes.',
+  wardrobe: 'Choose an island theme and set a custom accent color.',
   account: 'See how this local preview stores its settings.',
   general: 'Set Queueglow’s desktop, animation, and clipboard preferences.',
   notifications: 'Choose which agent events can show a desktop banner.',
@@ -751,6 +1061,26 @@ function SettingsApp() {
     }
   }
 
+  async function chooseProgram() {
+    if (activeMutation.current) return null;
+    activeMutation.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      return await bridge.pickShortcutProgram();
+    } catch (failure) {
+      setError(
+        String(failure.message || failure)
+          .split('Error: ')
+          .at(-1),
+      );
+      return null;
+    } finally {
+      activeMutation.current = false;
+      setBusy(false);
+    }
+  }
+
   useEffect(() => {
     const refresh = () => {
       if (!activeMutation.current) run(bridge.state);
@@ -773,11 +1103,15 @@ function SettingsApp() {
 
   let content;
   if (data) {
-    if (section === 'home') content = <Home {...data} navigate={navigate} />;
+    if (section === 'home')
+      content = (
+        <Home {...data} navigate={navigate} settings={data.settings} run={run} busy={busy} />
+      );
     else if (section === 'connections')
       content = <Connections connections={data.connections} run={run} />;
     else if (section === 'ai') content = <AiSettings data={data} run={run} />;
-    else if (section === 'apps') content = <Apps data={data} run={run} />;
+    else if (section === 'apps')
+      content = <Apps data={data} run={run} chooseProgram={chooseProgram} />;
     else content = <Preferences section={section} data={data} run={run} />;
   }
 
